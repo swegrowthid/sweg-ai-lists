@@ -29,8 +29,8 @@ src/pages/s/[slug].astro  category listing (paths generated from CATEGORIES)
 src/pages/entry/[slug].astro  detail shell (.posting layout, body client-rendered by postDetail.ts)
 src/pages/search.astro    client-filtered search over prerendered rows
 src/pages/news.astro      AI News Digest - prerenders page 1; vanilla controller pages/filters server-side (URL carries q/group/source/page); date-grouped rows, external links, no detail page
-src/pages/tools.astro     AI tools catalog - prerenders page 1 (rows + count + pager); ToolsCatalog island pages server-side
-src/components/           EntryRows (list table), ToolsCatalog.tsx (React island: server-paged tools table, chip filters, debounced search)
+src/pages/tools.astro     AI tools catalog - prerenders page 1 (rows + count + pager); ToolsList island pages server-side from the DB-backed /tools API
+src/components/           EntryRows (list table), ToolsList.tsx (React island: server-paged tools table, chip filters, debounced search)
 src/layouts/Base.astro    masthead, topnav, footer, global stylesheet
 src/data/site.ts          SITE, CATEGORIES, CATEGORY_NAME, NAV - single source of truth
 src/styles/style.css      the whole design system, no framework
@@ -52,7 +52,7 @@ bunx astro check   # type check, must be 0 errors
 - Sort and filter in the page, never in `EntryRows.astro`. The component takes a ready `rows` array: `{ url, title, summary, category, author, display, date, attrs? }`.
 - `display` cell: posts `"post"` (set in `postToRow`). Dates: `toLocaleDateString("en-US", { month: "short", day: "numeric" })`; `newsDate` adds the year for prior-year items.
 - CSS vocabulary is shared, from the skillbay port: `.rows`, `.box`, `.attrs`, `.st`, `.kind`, `.price`, `.muted`, `.small`, `.posting`, `.form`, `.pager`. `.linkbutton` (a button that renders as a link) is a local addition. Reuse these; do not invent parallel classes.
-- React is the only client framework, via `@astrojs/react`, and only for the `/tools` island (`src/components/ToolsCatalog.tsx`). No Tailwind, no UI libraries. Other interaction uses vanilla inline `<script>`.
+- React is the only client framework, via `@astrojs/react`, and only for the `/tools` island (`src/components/ToolsList.tsx`). No Tailwind, no UI libraries. Other interaction uses vanilla inline `<script>`.
 - Relative imports: two levels from `src/pages/x.astro` (`../layouts/`), three levels from `src/pages/x/y.astro` (`../../layouts/`). This was the one build breaker; check it first.
 - Add a post: logged-in users submit at `/submit` (POST /posts, Bearer). The owner edits at `/edit/?s=` (PUT /posts/{slug}) or deletes on the detail view (DELETE /posts/{slug}); the API answers 403 for non-owners. There is no file-based content.
 
