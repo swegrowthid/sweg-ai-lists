@@ -57,10 +57,13 @@ const SORT_OPTIONS = [
 
 type SortValue = '' | (typeof SORT_OPTIONS)[number]['value'];
 
-/** The query the URL carries. `sort` is the combined `key|dir` button value. */
+/** The query the URL carries. `sort` is the combined `key|dir` button value.
+ *  `indonesian` is an orthogonal creator facet: it combines with `group`
+ *  because flagged tools exist in every group. */
 interface Params {
   q: string;
   group: GroupValue;
+  indonesian: boolean;
   sort: SortValue;
   page: number;
 }
@@ -85,9 +88,13 @@ function readParams(): Params {
         ? 'desc'
         : 'asc';
   const parsed = Number.parseInt(params.get('page') ?? '1', 10);
+  // The API answers 400 to a non-boolean `indonesian`; accept only the
+  // canonical spellings so a hand-made URL can never produce that request.
+  const rawIndonesian = (params.get('indonesian') ?? '').toLowerCase();
   return {
     q: params.get('q') ?? '',
     group: GROUPS.find((g) => g.value === group)?.value ?? '',
+    indonesian: rawIndonesian === 'true' || rawIndonesian === '1' || rawIndonesian === 't',
     sort: key ? (SORT_OPTIONS.find((o) => o.value === `${key}|${dir}`)?.value ?? '') : '',
     page: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1,
   };
@@ -99,6 +106,7 @@ function hrefFor(next: Params, withPage = false): string {
   const params = new URLSearchParams();
   if (next.q) params.set('q', next.q);
   if (next.group) params.set('group', next.group);
+  if (next.indonesian) params.set('indonesian', 'true');
   const [key = '', dir = ''] = next.sort.split('|');
   if (key) {
     params.set('sort', key);
@@ -115,6 +123,7 @@ function apiQuery(next: Params): ToolQuery {
   return {
     q: next.q.trim() || undefined,
     group: next.group || undefined,
+    indonesian: next.indonesian || undefined,
     sort: key || undefined,
     order: key ? dir : undefined,
     page: next.page,
@@ -227,8 +236,9 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  const [indonesianCount, setIndonesianCount] = useState<number | null>(null);
   const [input, setInput] = useState('');
-  const [query, setQuery] = useState<Params>({ q: '', group: '', sort: '', page: 1 });
+  const [query, setQuery] = useState<Params>({ q: '', group: '', indonesian: false, sort: '', page: 1 });
   const [attempt, setAttempt] = useState(0);
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -322,8 +332,30 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
     };
   }, []);
 
+  // The Indonesian count comes from the filtered list's meta.total; the
+  // categories endpoint has no creator facet.
+  useEffect(() => {
+    let live = true;
+    fetchTools({ indonesian: true, perPage: 1 })
+      .then((result) => {
+        if (live) setIndonesianCount(result.meta.total);
+      })
+      .catch(() => {
+        // Counts are decoration; the state notice already covers a dead API.
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   function pickGroup(value: GroupValue): void {
     const next = { ...query, q: input, group: value, page: 1 };
+    history.pushState(null, '', hrefFor(next));
+    setQuery(next);
+  }
+
+  function pickIndonesian(): void {
+    const next = { ...query, q: input, indonesian: !query.indonesian, page: 1 };
     history.pushState(null, '', hrefFor(next));
     setQuery(next);
   }
@@ -358,7 +390,7 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
   }
 
   function clearFilters(): void {
-    const next: Params = { q: '', group: '', sort: '', page: 1 };
+    const next: Params = { q: '', group: '', indonesian: false, sort: '', page: 1 };
     history.pushState(null, '', hrefFor(next));
     setInput('');
     setQuery(next);
@@ -400,8 +432,18 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
 
   const viewMeta = pageMeta ?? { page: 1, per_page: PAGE_SIZE, total: rows.length, total_pages: rows.length ? 1 : 0 };
   const needle = query.q.trim();
-  const hint = GROUPS.find((g) => g.value === query.group)?.hint ?? '';
-  const note = [needle && `"${needle}"`, query.group && GROUPS.find((g) => g.value === query.group)?.label]
+  const groupHint = GROUPS.find((g) => g.value === query.group)?.hint ?? '';
+  const hint = [
+    groupHint,
+    query.indonesian ? 'Indonesian creators: tools made by Indonesian creators and companies' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const note = [
+    needle && `"${needle}"`,
+    query.group && GROUPS.find((g) => g.value === query.group)?.label,
+    query.indonesian && 'Indonesian creators',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -451,6 +493,19 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
                 {counts ? ` ${g.value === '' ? (counts[''] ?? 0) : (counts[g.value] ?? 0)}` : ''}
               </button>
             ))}
+          </div>
+        </div>
+        <div className="field creator-field">
+          <span className="control-label">Creator</span>
+          <div className="chips" role="group" aria-label="Filter tools by creator origin">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={query.indonesian}
+              onClick={pickIndonesian}
+            >
+              Indonesian creators{indonesianCount !== null ? ` ${indonesianCount}` : ''}
+            </button>
           </div>
         </div>
       </form>
