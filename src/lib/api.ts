@@ -115,6 +115,10 @@ const ToolSchema = z.object({
   status: z.string(),
   /** YYYY-MM-DD calendar date from the source table, or raw text if exotic. */
   updated: z.string(),
+  /** True when an Indonesian creator or company made the tool. Curated in
+   *  the server database; the daily markdown sync never overwrites it.
+   *  Default false so rows from a pre-flag server still parse. */
+  is_indonesian_creator: z.boolean().default(false),
   /** Providers only. */
   top_up: z.boolean().optional(),
   subscribe: z.boolean().optional(),
@@ -418,6 +422,8 @@ export interface ToolQuery {
   group?: string;
   /** Older spelling of `group`; the API still reads it. */
   category?: string;
+  /** Only tools flagged as made by an Indonesian creator. */
+  indonesian?: boolean;
   /** Case-insensitive substring of name, website label, status, min spend,
    *  and AI features. */
   q?: string;
@@ -445,6 +451,7 @@ export async function fetchTools(
   const params = new URLSearchParams();
   if (query.group) params.set('group', query.group);
   if (query.category) params.set('category', query.category);
+  if (query.indonesian) params.set('indonesian', 'true');
   if (query.q) params.set('q', query.q);
   if (query.sort) params.set('sort', query.sort);
   if (query.order) params.set('order', query.order);
@@ -731,6 +738,7 @@ export function toolDate(tool: ApiTool): string {
  *  extra columns say (provider terms, ADE feature list). */
 export function toolSummary(tool: ApiTool): string {
   const parts = [tool.website_label];
+  if (tool.is_indonesian_creator) parts.push('Indonesian creator');
   if (tool.top_up) parts.push('top up');
   if (tool.subscribe) parts.push('subscribe');
   if (tool.min_spend) parts.push(`min ${tool.min_spend}`);

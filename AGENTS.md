@@ -18,7 +18,7 @@ GET /posts (Go API; author_username via JOIN users at read time)
 
 - Post rows come from the API only. The old local `src/content/entries` mock catalog is deleted; do not reintroduce content collections.
 - `author_username` is optional in `PostSchema` (older servers omit it); `postToRow` falls back to `author_id.slice(0, 8)`.
-- The only client-side JS: search filters on `/search` + `/skill`, the `/entry/?s=` detail mount (`src/lib/postDetail.ts`, also mounted by `404.astro`), the API refresh on home, `/skill`, and `/s/` category pages, the `/news` controller (vanilla TS: debounced search, lens chips, source select, pager, URL state, degraded fallback), the React island on `/tools` (one request per page; URL carries `q`/`group`/`sort`/`order`/`page`), the `/submit` + `/edit/?s=` post forms, and the account pages (`/login`, `/register`, `/profile`, `/change-password`). Everything else is server-rendered.
+- The only client-side JS: search filters on `/search` + `/skill`, the `/entry/?s=` detail mount (`src/lib/postDetail.ts`, also mounted by `404.astro`), the API refresh on home, `/skill`, and `/s/` category pages, the `/news` controller (vanilla TS: debounced search, lens chips, source select, pager, URL state, degraded fallback), the React island on `/tools` (one request per page; URL carries `q`/`group`/`indonesian`/`sort`/`order`/`page`), the `/submit` + `/edit/?s=` post forms, and the account pages (`/login`, `/register`, `/profile`, `/change-password`). Everything else is server-rendered.
 - `/search` is prerendered: it ships all API post rows with `data-*` filter keys and filters in the browser. Do not add SSR for this.
 
 ## Key Directories
