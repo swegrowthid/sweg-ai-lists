@@ -1,27 +1,37 @@
 ---
 import Base from '../layouts/Base.astro';
 import ToolsList from '../components/ToolsList';
-import { fetchTools } from '../lib/api';
+import { fetchToolCategories, fetchTools } from '../lib/api';
 import type { ApiPageMeta, ApiTool } from '../lib/api';
-
-/** Rows per request. Matches the island's PAGE_SIZE and stays under the API
- *  cap of 100. The island fetches every later page at runtime. */
-const PAGE_SIZE = 50;
+import { TOOL_PAGE_SIZE, toolGroupCounts } from '../lib/toolsFilter';
 
 /** The build renders page 1 - rows, count line, and pager - so the static page
  *  has content and working links before hydration. The URL stays the query
  *  state, so shared links keep working. */
 let tools: ApiTool[] = [];
 let meta: ApiPageMeta | null = null;
+let initialCounts: Record<string, number> | null = null;
+let initialIndonesianCount: number | null = null;
 let buildFailed = false;
 try {
-  const page = await fetchTools({ page: 1, perPage: PAGE_SIZE });
+  const page = await fetchTools({ page: 1, perPage: TOOL_PAGE_SIZE });
   tools = page.data;
   meta = page.meta;
 } catch {
   // The API is unreachable at build time. Render the shell with a visible
   // notice; the island retries at runtime.
   buildFailed = true;
+}
+try {
+  initialCounts = toolGroupCounts(await fetchToolCategories());
+} catch {
+  initialCounts = null;
+}
+try {
+  const indonesianPage = await fetchTools({ indonesian: true, perPage: 1 });
+  initialIndonesianCount = indonesianPage.meta.total;
+} catch {
+  initialIndonesianCount = null;
 }
 ---
 
@@ -34,5 +44,12 @@ try {
     </p>
   </header>
 
-  <ToolsList tools={tools} meta={meta} buildFailed={buildFailed} client:load />
+  <ToolsList
+    tools={tools}
+    meta={meta}
+    initialCounts={initialCounts}
+    initialIndonesianCount={initialIndonesianCount}
+    buildFailed={buildFailed}
+    client:load
+  />
 </Base>

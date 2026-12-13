@@ -123,7 +123,8 @@ html[data-theme="dark"] .login-link { color: #10251b; }
 #topnav .nav-link { padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: .9rem; text-decoration: none; white-space: nowrap; }
 #topnav .nav-link:hover { background: var(--surface-soft); color: var(--ink); }
 .nav-menu { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 120px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 22px rgb(20 40 30 / 10%); }
-#topnav .nav-link.badge { color: var(--accent); font-weight: 650; }
+#topnav .nav-link.badge { color: var(--accent); font-weight: 600; }
+#topnav .nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 650; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 main { min-height: 55vh; }
 .site-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 56px; padding: 18px 0 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
 .site-footer a { color: var(--muted); }
@@ -182,7 +183,7 @@ main { min-height: 55vh; }
 /* One label and its control per grid item, so a bar with any number of
    controls never splits a label away from the field it names. */
 .searchbar .field { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.searchbar .field > label { flex: 0 0 auto; }
+.searchbar .field > label, .searchbar .field > .control-label { flex: 0 0 auto; white-space: nowrap; }
 .searchbar .field > input, .searchbar .field > select { flex: 1 1 0; }
 .tools-searchbar { display: flex; flex-wrap: nowrap; gap: 10px; }
 .tools-searchbar .search-field { flex: 1 1 230px; }
@@ -195,14 +196,41 @@ html[data-theme="dark"] .searchbar button:not(.chip), html[data-theme="dark"] .f
 #count { margin: 0; color: var(--muted); font-size: .88rem; }
 .tools-login-guidance { margin: 0 0 0 auto; text-align: right; }
 
-/* Filter chips, one per fixed group, used by the AI tools page */
+/* Filter chips, shared across tools and news pages */
 .searchbar .chips { grid-column: 1 / -1; }
-.chips { display: flex; flex-wrap: wrap; gap: 7px; }
-.sort-field { align-items: stretch; flex-direction: column; }
-.sort-field .chips { width: 100%; }
-.chip { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .82rem; font-weight: 650; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .82rem; font-weight: 650; white-space: nowrap; flex: 0 0 auto; line-height: 1.25; transition: border-color .12s ease, background .12s ease, color .12s ease; }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.chip-count { font-size: .75rem; font-weight: 600; opacity: .78; font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] .chip-count { opacity: 1; }
+
+/* AI tools filter panel, active pills, and origin badge */
+.tools-filter-panel { box-sizing: border-box; margin: 20px 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.tools-filter-top { display: flex; align-items: center; gap: 12px; }
+.tools-search-box { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
+.tools-search-icon { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+.tools-search-box input { box-sizing: border-box; width: 100%; height: 42px; min-width: 0; padding: 0 34px 0 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input-bg); color: var(--ink); line-height: 1.4; }
+.tools-search-box input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.tools-search-clear { position: absolute; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 1.05rem; line-height: 1; }
+.tools-search-clear:hover { background: var(--surface-soft); color: var(--ink); }
+.tools-sort-box { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.tools-sort-box select { box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input-bg); color: var(--ink); min-width: 162px; line-height: 1.4; }
+.tools-filter-facets { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tools-facet { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tools-facet-origin { padding-left: 18px; border-left: 1px solid var(--line); }
+.tools-filter-panel .control-label { flex: 0 0 auto; white-space: nowrap; color: var(--muted); font-size: .8rem; font-weight: 650; }
+.tools-quick-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.quick-chip { padding: 4px 10px; font-size: .78rem; font-weight: 600; border-style: dashed; background: var(--surface-soft); }
+.quick-chip[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.tools-active-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 8px; margin: 0 0 10px; }
+.tools-active-label { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.active-filter-pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.active-filter-pill:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 78%, var(--accent) 12%); }
+.active-filter-x { font-size: .92rem; line-height: 1; opacity: .8; }
+.tools-clear-all { margin-left: 2px; font-size: .8rem; font-weight: 600; }
+.tools-hint { margin: 0 0 10px; }
+.tool-origin-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .7rem; font-weight: 650; vertical-align: 2px; white-space: nowrap; }
 
 /* Per-row vote toggle in the tools table: chip visuals at row size. */
 .rows .votes-cell { text-align: right; }
@@ -220,8 +248,9 @@ html[data-theme="dark"] .searchbar button:not(.chip), html[data-theme="dark"] .f
 .pager:empty { display: none; }
 
 /* AI news digest: date headers, filter bar, grouped rows */
+.news-searchbar { flex-wrap: wrap; }
 .news-searchbar .search-field { flex: 1 1 240px; }
-.news-searchbar .group-field, .news-searchbar .source-field { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; }
+.news-searchbar .group-field, .news-searchbar .source-field { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; max-width: 100%; }
 .news-searchbar .group-field .chips { flex-wrap: wrap; }
 .news-searchbar .source-field select { max-width: 230px; }
 .news-count { margin: 0; }
@@ -299,6 +328,16 @@ li { margin: 5px 0; }
   .tools-searchbar .search-field { flex-basis: auto; }
   .tools-searchbar .sort-field, .tools-searchbar .type-field { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
   .tools-searchbar .sort-field .chips, .tools-searchbar .type-field .chips { box-sizing: border-box; width: 100%; min-width: 0; flex-wrap: wrap; }
+  .news-searchbar .group-field, .news-searchbar .source-field { box-sizing: border-box; width: 100%; min-width: 0; }
+  .news-searchbar .group-field { flex-direction: column; align-items: stretch; }
+  .news-searchbar .source-field select { max-width: none; }
+  .tools-filter-top { flex-direction: column; align-items: stretch; gap: 10px; }
+  .tools-sort-box { width: 100%; }
+  .tools-sort-box select { flex: 1 1 auto; min-width: 0; }
+  .tools-filter-facets { flex-direction: column; align-items: stretch; gap: 10px; }
+  .tools-facet { flex-direction: column; align-items: stretch; gap: 6px; }
+  .tools-facet-origin { padding-left: 0; border-left: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+  .tools-quick-row { flex-direction: column; align-items: stretch; gap: 6px; }
   .searchbar button:not(.chip) { grid-column: 1 / -1; justify-self: start; }
 }
 
@@ -342,6 +381,18 @@ li { margin: 5px 0; }
   .news-rows td.d { display: inline-block; }
   .news-rows tr.news-day-head { margin: 12px 0 0; padding: 0 4px; border: 0; border-radius: 0; background: none; }
   .news-rows tr.news-day-head th { display: block; padding: 0; }
+  .tools-rows tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; box-sizing: border-box; width: auto; }
+  .tools-rows td.entry-main { flex: 1 0 100%; order: 0; min-width: 0; margin-bottom: 4px; }
+  .tools-rows td.category-cell { order: 1; margin-right: 0; }
+  .tools-rows td.author-cell { order: 2; margin-right: 0; }
+  .tools-rows td.d { order: 3; display: inline-block; width: auto; font-size: .72rem; }
+  .tools-rows td.votes-cell { order: 4; margin-left: auto; margin-right: 0; }
+  .tools-rows .tool-origin-tag { margin-left: 5px; padding: 0 6px; font-size: .66rem; vertical-align: 1px; }
+  .tools-filter-panel { padding: 12px; gap: 10px; }
+  .tools-filter-panel .chip { min-height: 36px; padding: 6px 12px; }
+  .tools-filter-panel .quick-chip { min-height: 32px; padding: 5px 10px; }
+  .pager a, .pager .disabled { min-width: 34px; min-height: 34px; }
+  .tools-list-meta .tools-login-guidance { margin-left: 0; text-align: left; }
   .searchbar { grid-template-columns: 1fr; gap: 5px; padding: 12px; }
   .tools-searchbar { gap: 10px; }
   .searchbar .field { margin-top: 5px; }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type SyntheticEvent } from 'react';
 import {
   ApiError,
   fetchToolCategories,
@@ -7,145 +7,42 @@ import {
   unvoteTool,
   voteTool,
   TOOL_CATEGORY_NAME,
-  TOOL_GROUP_VALUE,
 } from '../lib/api';
-import type { ApiPageMeta, ApiRow, ApiTool, ToolQuery } from '../lib/api';
+import type { ApiPageMeta, ApiRow, ApiTool, FetchLike } from '../lib/api';
 import { ensurePair, handleExpiredSession, isTokenExpired, storedPair } from '../lib/session';
+import {
+  DEFAULT_TOOL_PARAMS,
+  TOOL_GROUPS,
+  TOOL_PAGE_SIZE,
+  TOOL_PATH,
+  TOOL_SORT_OPTIONS,
+  activeToolFilters,
+  normalizeToolGroup,
+  normalizeToolSort,
+  readToolParams,
+  sameToolParams,
+  toolApiQuery,
+  toolGroupCounts,
+  toolGroupMeta,
+  toolHrefFor,
+  toolPageItems,
+  toolResultRange,
+} from '../lib/toolsFilter';
+import type { ActiveToolFilter, ToolGroupValue, ToolParams, ToolSortValue } from '../lib/toolsFilter';
 
-/** Rows per request. Matches the prerendered page size and stays under the
- *  API cap of 100. */
-const PAGE_SIZE = 50;
-
-/** Wait this long after the last keystroke before the search reaches the
- *  server; every new keystroke cancels the pending one. */
 const SEARCH_DEBOUNCE_MS = 250;
 
-/** Every pager link points here, so the hrefs stay valid without JS. */
-const TOOLS_PATH = '/tools/';
-
-/** The three fixed tool groups. `value` is what the URL and the API carry.
- *  Hints state the boundary the 2026 landscape draws between the groups:
- *  provider owns the model, coding agent owns the task, ADE owns the workspace. */
-const GROUPS = [
-  { value: '', label: 'all', hint: '' },
-  {
-    value: 'provider',
-    label: 'providers',
-    hint: 'providers: labs that train and sell foundation models via API or open weights',
-  },
-  {
-    value: 'coding-agent',
-    label: 'coding agents',
-    hint: 'coding agents: hand one a task; it plans, edits, tests, and returns a reviewable change',
-  },
-  {
-    value: 'ade',
-    label: 'ade',
-    hint: 'ai dev environments: agent-first workspaces that own the editor, runtime, and deploy surface',
-  },
-] as const;
-
-type GroupValue = (typeof GROUPS)[number]['value'];
-
-/** Sort buttons map directly to URL params `sort` + `order`, so shared links
- *  keep their meaning. */
-const SORT_OPTIONS = [
-  { value: 'name|asc', label: 'name A–Z' },
-  { value: 'votes|desc', label: 'most thumbs' },
-  { value: 'updated|desc', label: 'newest first' },
-] as const;
-
-type SortValue = '' | (typeof SORT_OPTIONS)[number]['value'];
-
-/** The query the URL carries. `sort` is the combined `key|dir` button value.
- *  `indonesian` is an orthogonal creator facet: it combines with `group`
- *  because flagged tools exist in every group. */
-interface Params {
-  q: string;
-  group: GroupValue;
-  indonesian: boolean;
-  sort: SortValue;
-  page: number;
-}
-
-/** The two states a page can be in: live server data, or the build snapshot
- *  plus a visible notice. There is no `partial` any more: one request per page
- *  either arrives whole or the page falls back to the baked rows. */
 type LoadStatus = 'ready' | 'degraded';
 
-/** Read the query out of the URL. Unknown group and sort values fall back to
- *  the defaults instead of producing a request the API would answer 400 to. */
-function readParams(): Params {
-  const params = new URLSearchParams(location.search);
-  const rawGroup = params.get('group') ?? params.get('category') ?? '';
-  const group = TOOL_GROUP_VALUE[rawGroup] ?? rawGroup;
-  const key = params.get('sort') ?? '';
-  // `votes` without an explicit order follows the API's default: desc.
-  const dir =
-    params.get('order') === 'desc' || params.get('order') === 'asc'
-      ? (params.get('order') as 'desc' | 'asc')
-      : key === 'votes'
-        ? 'desc'
-        : 'asc';
-  const parsed = Number.parseInt(params.get('page') ?? '1', 10);
-  // The API answers 400 to a non-boolean `indonesian`; accept only the
-  // canonical spellings so a hand-made URL can never produce that request.
-  const rawIndonesian = (params.get('indonesian') ?? '').toLowerCase();
-  return {
-    q: params.get('q') ?? '',
-    group: GROUPS.find((g) => g.value === group)?.value ?? '',
-    indonesian: rawIndonesian === 'true' || rawIndonesian === '1' || rawIndonesian === 't',
-    sort: key ? (SORT_OPTIONS.find((o) => o.value === `${key}|${dir}`)?.value ?? '') : '',
-    page: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1,
-  };
-}
-
-/** One URL for one query state. Pager links always carry `page`; other links
- *  only when it is not 1, so `/tools/` stays the canonical first page. */
-function hrefFor(next: Params, withPage = false): string {
-  const params = new URLSearchParams();
-  if (next.q) params.set('q', next.q);
-  if (next.group) params.set('group', next.group);
-  if (next.indonesian) params.set('indonesian', 'true');
-  const [key = '', dir = ''] = next.sort.split('|');
-  if (key) {
-    params.set('sort', key);
-    params.set('order', dir);
-  }
-  if (withPage || next.page > 1) params.set('page', String(next.page));
-  const search = params.toString();
-  return `${TOOLS_PATH}${search ? `?${search}` : ''}`;
-}
-
-/** The API query for one URL state. */
-function apiQuery(next: Params): ToolQuery {
-  const [key = '', dir = ''] = next.sort.split('|');
-  return {
-    q: next.q.trim() || undefined,
-    group: next.group || undefined,
-    indonesian: next.indonesian || undefined,
-    sort: key || undefined,
-    order: key ? dir : undefined,
-    page: next.page,
-    perPage: PAGE_SIZE,
-  };
-}
-
-/** Page numbers for the pager: every page when the list is short, otherwise
- *  the first and last page plus a window around the current one. */
-function pageItems(current: number, total: number): (number | '...')[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages = new Set<number>([1, total]);
-  for (let p = Math.max(2, current - 1); p <= Math.min(total - 1, current + 1); p += 1) pages.add(p);
-  if (current <= 3) for (let p = 2; p <= Math.min(total - 1, 4); p += 1) pages.add(p);
-  if (current >= total - 2) for (let p = Math.max(2, total - 3); p <= total - 1; p += 1) pages.add(p);
-  const sorted = [...pages].sort((a, b) => a - b);
-  const items: (number | '...')[] = [];
-  sorted.forEach((p, i) => {
-    if (i > 0 && p - sorted[i - 1] > 1) items.push('...');
-    items.push(p);
-  });
-  return items;
+function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return !(
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  );
 }
 
 function ThumbUpIcon() {
@@ -156,21 +53,20 @@ function ThumbUpIcon() {
   );
 }
 
-/** One table row in the exact shape EntryRows renders, so the tools list looks
- *  like every other list on the site. Anonymous visitors see the count and
- *  icon; a logged-in session gets the vote toggle. */
 function Row({
   row,
   tool,
   signedIn,
   pending,
   onToggle,
+  onPickCategory,
 }: {
   row: ApiRow;
   tool: ApiTool;
   signedIn: boolean;
   pending: boolean;
   onToggle: (tool: ApiTool) => void;
+  onPickCategory: (event: MouseEvent<HTMLAnchorElement>, category: string) => void;
 }) {
   return (
     <tr {...row.attrs}>
@@ -183,16 +79,18 @@ function Row({
         ) : (
           <span className="entry-title">{row.title}</span>
         )}
-        <span className="entry-kind">{row.attrs['data-kind'] ?? row.display}</span>
+        {tool.is_indonesian_creator ? <span className="tool-origin-tag">Indonesian</span> : null}
         {row.summary && row.summary !== row.title ? <span className="entry-summary">{row.summary}</span> : null}
       </td>
       <td className="c category-cell">
-        <a href={row.categoryHref ?? `/s/${row.category}`}>{row.categoryLabel ?? row.category}</a>
+        <a
+          href={row.categoryHref ?? `/s/${row.category}`}
+          onClick={(e) => onPickCategory(e, tool.category)}
+        >
+          {row.categoryLabel ?? row.category}
+        </a>
       </td>
       <td className="c author-cell">{row.author}</td>
-      <td className="p">
-        <span className="price">{row.display}</span>
-      </td>
       <td className="c votes-cell">
         {signedIn ? (
           <button
@@ -220,45 +118,52 @@ function Row({
 }
 
 interface Props {
-  /** Build-time page 1: what the static page shows before hydration, and what
-   *  a failed runtime fetch falls back to. */
   tools: ApiTool[];
-  /** Build-time meta for page 1, or null when the build could not reach the API. */
   meta: ApiPageMeta | null;
-  /** True when the build itself could not reach the API. */
+  initialCounts?: Record<string, number> | null;
+  initialIndonesianCount?: number | null;
   buildFailed: boolean;
 }
 
-export default function ToolsList({ tools, meta, buildFailed }: Props) {
+export default function ToolsList({
+  tools,
+  meta,
+  initialCounts = null,
+  initialIndonesianCount = null,
+  buildFailed,
+}: Props) {
   const [rows, setRows] = useState<ApiTool[]>(tools);
   const [pageMeta, setPageMeta] = useState<ApiPageMeta | null>(meta);
   const [status, setStatus] = useState<LoadStatus>(buildFailed ? 'degraded' : 'ready');
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
-  const [counts, setCounts] = useState<Record<string, number> | null>(null);
-  const [indonesianCount, setIndonesianCount] = useState<number | null>(null);
+  const [counts, setCounts] = useState<Record<string, number> | null>(initialCounts);
+  const [indonesianCount, setIndonesianCount] = useState<number | null>(initialIndonesianCount);
   const [input, setInput] = useState('');
-  const [query, setQuery] = useState<Params>({ q: '', group: '', indonesian: false, sort: '', page: 1 });
+  const [query, setQuery] = useState<ToolParams>(DEFAULT_TOOL_PARAMS);
   const [attempt, setAttempt] = useState(0);
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [pendingVote, setPendingVote] = useState<string | null>(null);
   const [voteError, setVoteError] = useState('');
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // The URL is the query state: apply it once on entry, then keep it in sync.
   useEffect(() => {
-    const params = readParams();
+    const params = readToolParams(location.search);
     setInput(params.q);
     setQuery(params);
-    history.replaceState(null, '', hrefFor(params));
+    history.replaceState(null, '', toolHrefFor(params));
     setSignedIn(!!storedPair()?.access_token);
     setHydrated(true);
   }, []);
 
-  // Back and forward buttons replay the URL they carry.
   useEffect(() => {
     const onPop = () => {
-      const params = readParams();
+      if (debounceRef.current !== null) {
+        clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+      const params = readToolParams(location.search);
       setInput(params.q);
       setQuery(params);
     };
@@ -266,14 +171,12 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // One request per page. A newer query aborts the request it replaces, so a
-  // slow response can never overwrite a newer one.
   useEffect(() => {
     if (!hydrated) return;
     const controller = new AbortController();
     setBusy(true);
     setAttempted(true);
-    fetchTools(apiQuery(query), undefined, controller.signal, storedPair()?.access_token)
+    fetchTools(toolApiQuery(query), undefined, controller.signal, storedPair()?.access_token)
       .then((result) => {
         if (controller.signal.aborted) return;
         setRows(result.data);
@@ -282,8 +185,6 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return;
-        // Degraded, never silent: keep the baked page-1 rows on screen and say
-        // so above the table.
         setRows(tools);
         setPageMeta(meta);
         setStatus('degraded');
@@ -292,123 +193,143 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-    // `tools` and `meta` are the stable build-time fallback this effect
-    // restores on failure; they never change after mount.
   }, [query, hydrated, attempt, tools, meta]);
 
-  // Search waits for a pause in typing, then rewrites the URL in place: a
-  // keystroke is not a history entry.
   useEffect(() => {
-    if (!hydrated || input === query.q) return;
-    const timer = setTimeout(() => {
-      const next = { ...query, q: input, page: 1 };
-      history.replaceState(null, '', hrefFor(next));
+    if (!hydrated || input.trim() === query.q) return;
+    if (debounceRef.current !== null) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
+      const next: ToolParams = { ...query, q: input.trim(), page: 1 };
+      if (sameToolParams(next, query)) return;
+      history.replaceState(null, '', toolHrefFor(next));
       setQuery(next);
     }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      if (debounceRef.current !== null) {
+        clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+    };
   }, [input, query, hydrated]);
 
-  // Chip counts come from the category endpoint, not from the visible page.
   useEffect(() => {
-    let live = true;
-    fetchToolCategories()
+    const controller = new AbortController();
+    const fetchWithSignal: FetchLike = (resource, init) =>
+      fetch(resource, {
+        ...init,
+        signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
+      });
+    fetchToolCategories(fetchWithSignal)
       .then((cats) => {
-        if (!live) return;
-        const by: Record<string, number> = {};
-        let all = 0;
-        for (const cat of cats) {
-          const group = TOOL_GROUP_VALUE[cat.slug] ?? cat.slug;
-          by[group] = (by[group] ?? 0) + cat.count;
-          all += cat.count;
-        }
-        by[''] = all;
-        setCounts(by);
+        if (controller.signal.aborted) return;
+        setCounts(toolGroupCounts(cats));
       })
       .catch(() => {
         // Counts are decoration; the state notice already covers a dead API.
       });
-    return () => {
-      live = false;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [attempt]);
 
-  // The Indonesian count comes from the filtered list's meta.total; the
-  // categories endpoint has no creator facet.
   useEffect(() => {
-    let live = true;
-    fetchTools({ indonesian: true, perPage: 1 })
+    const controller = new AbortController();
+    fetchTools({ indonesian: true, perPage: 1 }, undefined, controller.signal)
       .then((result) => {
-        if (live) setIndonesianCount(result.meta.total);
+        if (!controller.signal.aborted) setIndonesianCount(result.meta.total);
       })
       .catch(() => {
         // Counts are decoration; the state notice already covers a dead API.
       });
-    return () => {
-      live = false;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [attempt]);
 
-  function pickGroup(value: GroupValue): void {
-    const next = { ...query, q: input, group: value, page: 1 };
-    history.pushState(null, '', hrefFor(next));
+  function commit(next: ToolParams, mode: 'push' | 'replace', withPage = false): void {
+    if (debounceRef.current !== null) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    if (sameToolParams(next, query)) return;
+    const href = toolHrefFor(next, withPage);
+    if (mode === 'push') history.pushState(null, '', href);
+    else history.replaceState(null, '', href);
     setQuery(next);
+  }
+
+  function handleSearchSubmit(event: SyntheticEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    commit({ ...query, q: input.trim(), page: 1 }, 'replace');
+  }
+
+  function clearSearch(): void {
+    setInput('');
+    commit({ ...query, q: '', page: 1 }, 'push');
+  }
+
+  function pickGroup(value: ToolGroupValue): void {
+    commit({ ...query, q: input.trim(), group: value, page: 1 }, 'push');
   }
 
   function pickIndonesian(): void {
-    const next = { ...query, q: input, indonesian: !query.indonesian, page: 1 };
-    history.pushState(null, '', hrefFor(next));
-    setQuery(next);
+    commit({ ...query, q: input.trim(), indonesian: !query.indonesian, page: 1 }, 'push');
   }
 
-  function pickSort(value: SortValue): void {
-    const next = { ...query, q: input, sort: value, page: 1 };
-    history.pushState(null, '', hrefFor(next));
-    setQuery(next);
+  function pickSort(raw: string): void {
+    const sort: ToolSortValue = normalizeToolSort(raw);
+    commit({ ...query, q: input.trim(), sort, page: 1 }, 'push');
+  }
+
+  function pickQuickQuery(value: string): void {
+    const nextQ = needle.toLowerCase() === value.toLowerCase() ? '' : value;
+    setInput(nextQ);
+    commit({ ...query, q: nextQ, page: 1 }, 'push');
+  }
+
+  function removeFilter(key: ActiveToolFilter['key']): void {
+    if (key === 'group') {
+      commit({ ...query, q: input.trim(), group: '', page: 1 }, 'push');
+    } else if (key === 'indonesian') {
+      commit({ ...query, q: input.trim(), indonesian: false, page: 1 }, 'push');
+    } else if (key === 'q') {
+      setInput('');
+      commit({ ...query, q: '', page: 1 }, 'push');
+    } else {
+      commit({ ...query, q: input.trim(), sort: '', page: 1 }, 'push');
+    }
   }
 
   function jumpTo(page: number): void {
-    const next = { ...query, page };
-    history.pushState(null, '', hrefFor(next, true));
-    setQuery(next);
+    commit({ ...query, q: input.trim(), page }, 'push', true);
   }
 
-  // Plain left clicks page in place; modified clicks keep the browser's own
-  // behaviour (new tab, copy link) on the real href.
   function goPage(event: MouseEvent<HTMLAnchorElement>, page: number): void {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
-      return;
-    }
+    if (!isPlainLeftClick(event)) return;
     event.preventDefault();
     jumpTo(page);
   }
 
-  function clearFilters(): void {
-    const next: Params = { q: '', group: '', indonesian: false, sort: '', page: 1 };
-    history.pushState(null, '', hrefFor(next));
-    setInput('');
-    setQuery(next);
+  function goCategory(event: MouseEvent<HTMLAnchorElement>, category: string): void {
+    if (!isPlainLeftClick(event)) return;
+    const group = normalizeToolGroup(category);
+    if (!group) return;
+    event.preventDefault();
+    pickGroup(group);
   }
 
-  // The VoteResult body is authoritative: votes and voted land on the row
-  // verbatim, so there is no optimistic count to reconcile later.
+  function clearFilters(): void {
+    setInput('');
+    commit(DEFAULT_TOOL_PARAMS, 'push');
+  }
+
   async function toggleVote(tool: ApiTool): Promise<void> {
-    if (pendingVote) return;
+    if (pendingVote !== null) return;
     setVoteError('');
     const hadTokens = !!storedPair();
     setPendingVote(tool.id);
     try {
       const pair = await ensurePair();
       if (!pair?.access_token) {
-        // The control only renders for a logged-in session, so a dead pair
-        // here is always an expired session: clear it and force a fresh login.
         if (hadTokens) handleExpiredSession();
+        else setSignedIn(false);
         return;
       }
       const result = tool.voted
@@ -423,104 +344,168 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
         return;
       }
       setVoteError(
-        error instanceof ApiError ? error.message : 'could not reach the API - your thumb was not saved.',
+        error instanceof ApiError ? error.message : 'Could not reach the API - your thumb was not saved.',
       );
     } finally {
       setPendingVote(null);
     }
   }
 
-  const viewMeta = pageMeta ?? { page: 1, per_page: PAGE_SIZE, total: rows.length, total_pages: rows.length ? 1 : 0 };
+  const mappedRows = useMemo(
+    () => rows.map((tool) => ({ tool, row: toolToRow(tool, TOOL_CATEGORY_NAME[tool.category]) })),
+    [rows],
+  );
+  const viewMeta = pageMeta ?? {
+    page: 1,
+    per_page: TOOL_PAGE_SIZE,
+    total: rows.length,
+    total_pages: rows.length ? 1 : 0,
+  };
+  const activeGroup = toolGroupMeta(query.group);
   const needle = query.q.trim();
-  const groupHint = GROUPS.find((g) => g.value === query.group)?.hint ?? '';
+  const activeFilters = activeToolFilters(query);
+  const hasFilter = Boolean(needle || query.group || query.indonesian);
   const hint = [
-    groupHint,
-    query.indonesian ? 'Indonesian creators: tools made by Indonesian creators and companies' : '',
+    activeGroup.hint,
+    query.indonesian ? 'Indonesian creators: tools made by Indonesian creators and companies.' : '',
   ]
     .filter(Boolean)
     .join(' · ');
-  const note = [
-    needle && `"${needle}"`,
-    query.group && GROUPS.find((g) => g.value === query.group)?.label,
-    query.indonesian && 'Indonesian creators',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const loginHref = `/login?next=${encodeURIComponent(hydrated ? toolHrefFor(query) : TOOL_PATH)}`;
 
   return (
     <>
-      <form className="searchbar tools-searchbar" role="search" onSubmit={(event) => event.preventDefault()}>
-        <div className="field search-field">
-          <label className="inline" htmlFor="tool-q">
-            Search
-          </label>
-          <input
-            id="tool-q"
-            type="search"
-            value={input}
-            placeholder="name, site, status, min spend, features"
-            onChange={(event) => setInput(event.currentTarget.value)}
-          />
-        </div>
-        <div className="field sort-field">
-          <span className="control-label">Sort by</span>
-          <div className="chips" role="group" aria-label="Order tools">
-            {SORT_OPTIONS.map((o) => (
+      <form className="tools-filter-panel" role="search" onSubmit={handleSearchSubmit}>
+        <div className="tools-filter-top">
+          <div className="tools-search-box">
+            <label className="sr-only" htmlFor="tool-q">
+              Search AI tools
+            </label>
+            <svg className="tools-search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+              <circle cx="8.7" cy="8.7" r="5.8" stroke="currentColor" strokeWidth="1.7" />
+              <path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+            <input
+              id="tool-q"
+              type="search"
+              value={input}
+              placeholder={activeGroup.searchPlaceholder}
+              onChange={(e) => setInput(e.currentTarget.value)}
+            />
+            {input ? (
               <button
-                key={o.value}
+                type="button"
+                className="tools-search-clear"
+                aria-label="Clear search"
+                onClick={clearSearch}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <div className="tools-sort-box">
+            <label className="control-label" htmlFor="tool-sort">
+              Sort
+            </label>
+            <select id="tool-sort" value={query.sort} onChange={(e) => pickSort(e.currentTarget.value)}>
+              {TOOL_SORT_OPTIONS.map((o) => (
+                <option key={o.value || 'default'} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="tools-filter-facets">
+          <div className="tools-facet tools-facet-type">
+            <span className="control-label">Type</span>
+            <div className="chips" role="group" aria-label="Filter tools by type">
+              {TOOL_GROUPS.map((g) => (
+                <button
+                  key={g.value || 'all'}
+                  type="button"
+                  className="chip"
+                  aria-pressed={query.group === g.value}
+                  onClick={() => pickGroup(g.value !== '' && query.group === g.value ? '' : g.value)}
+                >
+                  {g.label}
+                  {counts !== null ? <span className="chip-count">{counts[g.value] ?? 0}</span> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="tools-facet tools-facet-origin">
+            <span className="control-label">Origin</span>
+            <div className="chips" role="group" aria-label="Filter tools by creator origin">
+              <button
                 type="button"
                 className="chip"
-                aria-pressed={query.sort === o.value}
-                onClick={() => pickSort(o.value)}
+                aria-pressed={query.indonesian}
+                onClick={pickIndonesian}
               >
-                {o.label}
+                Indonesian creators
+                {indonesianCount !== null ? <span className="chip-count">{indonesianCount}</span> : null}
               </button>
-            ))}
+            </div>
           </div>
         </div>
-        <div className="field type-field">
-          <span className="control-label">Type</span>
-          <div className="chips" role="group" aria-label="Filter tools by type">
-            {GROUPS.slice(1).map((g) => (
-              <button
-                key={g.value}
-                type="button"
-                className="chip"
-                aria-pressed={query.group === g.value}
-                onClick={() => pickGroup(query.group === g.value ? '' : g.value)}
-              >
-                {g.label}
-                {counts ? ` ${g.value === '' ? (counts[''] ?? 0) : (counts[g.value] ?? 0)}` : ''}
-              </button>
-            ))}
+
+        {activeGroup.quickQueries.length > 0 ? (
+          <div className="tools-quick-row">
+            <span className="control-label">Quick filter</span>
+            <div className="chips" role="group" aria-label="Quick search filters">
+              {activeGroup.quickQueries.map((item) => (
+                <button
+                  key={item.q}
+                  type="button"
+                  className="chip quick-chip"
+                  aria-pressed={needle.toLowerCase() === item.q.toLowerCase()}
+                  onClick={() => pickQuickQuery(item.q)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="field creator-field">
-          <span className="control-label">Creator</span>
-          <div className="chips" role="group" aria-label="Filter tools by creator origin">
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={query.indonesian}
-              onClick={pickIndonesian}
-            >
-              Indonesian creators{indonesianCount !== null ? ` ${indonesianCount}` : ''}
-            </button>
-          </div>
-        </div>
+        ) : null}
       </form>
 
-      {hint ? <p className="small muted">{hint}</p> : null}
+      {activeFilters.length > 0 ? (
+        <div className="tools-active-bar" aria-label="Active filters">
+          <span className="tools-active-label">Active:</span>
+          {activeFilters.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="active-filter-pill"
+              aria-label={`Remove ${item.label}`}
+              onClick={() => removeFilter(item.key)}
+            >
+              <span>{item.label}</span>
+              <span className="active-filter-x" aria-hidden="true">
+                ×
+              </span>
+            </button>
+          ))}
+          <button type="button" className="linkbutton tools-clear-all" onClick={clearFilters}>
+            Clear all
+          </button>
+        </div>
+      ) : null}
+
+      {hint ? <p className="small muted tools-hint">{hint}</p> : null}
 
       <div className="tools-list-meta">
         <p className="small" id="count">
-          {`${rows.length} of ${viewMeta.total} ${viewMeta.total === 1 ? 'tool' : 'tools'}${
-            status === 'ready' && note ? ` matching ${note}` : ''
-          }`}
+          {toolResultRange(viewMeta.page, viewMeta.per_page, rows.length, viewMeta.total)}
         </p>
-        <p className="small muted tools-login-guidance" data-auth="out" hidden>
-          To thumb up, <a href="/login?next=%2Ftools%2F">log in</a> first.
-        </p>
+        {!signedIn ? (
+          <p className="small muted tools-login-guidance">
+            To thumb up, <a href={loginHref}>log in</a> first.
+          </p>
+        ) : null}
       </div>
 
       {voteError ? (
@@ -533,65 +518,74 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
         <div className="notice" role="status">
           <p>
             {attempted
-              ? `the live tools list is unavailable${
+              ? `The live tools list is unavailable${
                   rows.length > 0 ? ` - showing the first ${rows.length} rows from the last build` : ''
-                }. search, filters, and paging need the live tools list.`
-              : 'the tools list is unavailable at build time. loading live tools...'}
+                }. Search, filters, and paging need the live tools list.`
+              : 'The tools list is unavailable at build time. Loading live tools...'}
           </p>
-          <button type="button" className="category-toggle" onClick={() => setAttempt((n) => n + 1)} disabled={busy}>
-            try again
+          <button
+            type="button"
+            className="category-toggle"
+            onClick={() => setAttempt((n) => n + 1)}
+            disabled={busy}
+          >
+            Try again
           </button>
         </div>
       ) : null}
 
       {rows.length > 0 ? (
-        <table className="rows" aria-busy={busy}>
+        <table className="rows tools-rows" aria-busy={busy}>
           <tbody>
-            {rows.map((tool) => (
+            {mappedRows.map(({ tool, row }) => (
               <Row
                 key={tool.id}
-                row={toolToRow(tool, TOOL_CATEGORY_NAME[tool.category])}
+                row={row}
                 tool={tool}
                 signedIn={signedIn}
-                pending={pendingVote !== null}
+                pending={pendingVote === tool.id}
                 onToggle={toggleVote}
+                onPickCategory={goCategory}
               />
             ))}
           </tbody>
         </table>
       ) : busy ? (
-        <p className="small muted">loading tools...</p>
+        <p className="small muted">Loading tools...</p>
       ) : status === 'degraded' ? null : (
         <div className="empty-state">
           {viewMeta.total === 0 ? (
-            <p>{note ? 'no tools match those filters.' : 'no tools yet. check back soon.'}</p>
+            <p>{hasFilter ? 'No tools match those filters.' : 'No tools yet. Check back soon.'}</p>
           ) : (
-            <p>no rows on this page.</p>
+            <p>No rows on this page.</p>
           )}
-          {note ? (
-            <button type="button" className="category-toggle" onClick={clearFilters}>
-              clear filters
-            </button>
-          ) : viewMeta.total > 0 ? (
+          {viewMeta.total > 0 ? (
             <button type="button" className="category-toggle" onClick={() => jumpTo(1)}>
-              back to page 1
+              Back to page 1
+            </button>
+          ) : hasFilter ? (
+            <button type="button" className="category-toggle" onClick={clearFilters}>
+              Clear filters
             </button>
           ) : null}
         </div>
       )}
 
       {status === 'ready' && viewMeta.total_pages > 1 ? (
-        <nav className="pager" aria-label="tool pages">
+        <nav className="pager" aria-label="Tool pages">
           {query.page > 1 ? (
-            <a href={hrefFor({ ...query, page: query.page - 1 }, true)} onClick={(e) => goPage(e, query.page - 1)}>
-              prev
+            <a
+              href={toolHrefFor({ ...query, page: query.page - 1 }, true)}
+              onClick={(e) => goPage(e, query.page - 1)}
+            >
+              Prev
             </a>
           ) : (
             <span className="disabled" aria-disabled="true">
-              prev
+              Prev
             </span>
           )}
-          {pageItems(query.page, viewMeta.total_pages).map((item, index) =>
+          {toolPageItems(query.page, viewMeta.total_pages).map((item, index) =>
             item === '...' ? (
               <span key={`gap-${index}`} className="gap">
                 ...
@@ -599,7 +593,7 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
             ) : (
               <a
                 key={item}
-                href={hrefFor({ ...query, page: item }, true)}
+                href={toolHrefFor({ ...query, page: item }, true)}
                 aria-current={item === query.page ? 'page' : undefined}
                 onClick={(e) => goPage(e, item)}
               >
@@ -608,12 +602,15 @@ export default function ToolsList({ tools, meta, buildFailed }: Props) {
             ),
           )}
           {query.page < viewMeta.total_pages ? (
-            <a href={hrefFor({ ...query, page: query.page + 1 }, true)} onClick={(e) => goPage(e, query.page + 1)}>
-              next
+            <a
+              href={toolHrefFor({ ...query, page: query.page + 1 }, true)}
+              onClick={(e) => goPage(e, query.page + 1)}
+            >
+              Next
             </a>
           ) : (
             <span className="disabled" aria-disabled="true">
-              next
+              Next
             </span>
           )}
         </nav>
