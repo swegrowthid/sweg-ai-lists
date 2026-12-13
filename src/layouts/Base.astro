@@ -16,6 +16,8 @@ const { title, masthead, description, tagline } = Astro.props;
 const pageTitle = title ? `${title} - ${SITE.name}` : SITE.title;
 const mastheadLabel = masthead ?? title;
 const currentYear = new Date().getFullYear();
+const normalizePath = (path: string) => path.replace(/\/+$/, '') || '/';
+const currentPath = normalizePath(Astro.url.pathname);
 ---
 <!doctype html>
 <html lang="en">
@@ -75,7 +77,11 @@ const currentYear = new Date().getFullYear();
         {NAV.map((group) => (
           <div class="nav-group">
             {group.map((item) => (
-              <a href={item.href} class:list={['nav-link', item.badge && 'badge']}>
+              <a
+                href={item.href}
+                class:list={['nav-link', item.badge && 'badge']}
+                aria-current={currentPath === normalizePath(item.href) ? 'page' : undefined}
+              >
                 {item.label}
               </a>
             ))}
