@@ -38,14 +38,14 @@ export const CATEGORY_NAME: Record<string, string> = Object.fromEntries(
 );
 
 /** Primary navigation, grouped with dividers in the header.
- *  The benchmark is the partner site CAPY.BENCH (eval.rizafahmi.com); the
+ *  The benchmark is the partner site CAPY.BENCH (capy.ai.id); the
  *  shared cross-link agreement puts it beside AI Tools, and Base.astro's
  *  external-link script opens it in a new tab. */
 export const NAV = [
   [
     { href: '/skill', label: 'AI Skills' },
     { href: '/tools', label: 'AI Tools' },
-    { href: 'https://eval.rizafahmi.com/', label: 'AI Benchmark' },
+    { href: 'https://capy.ai.id/', label: 'AI Benchmark' },
     { href: '/wanted', label: 'Wanted List', badge: true },
   ],
   [{ href: '/news', label: 'AI News Digest' }],
