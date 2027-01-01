@@ -46,7 +46,6 @@ export const NAV = [
     { href: '/skill', label: 'AI Skills' },
     { href: '/tools', label: 'AI Tools' },
     { href: 'https://capy.ai.id/', label: 'AI Benchmark' },
-    { href: '/wanted', label: 'Wanted List', badge: true },
   ],
   [{ href: '/news', label: 'AI News Digest' }],
   [{ href: '/help', label: 'What is This Web?' }],
