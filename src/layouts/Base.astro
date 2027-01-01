@@ -79,7 +79,7 @@ const currentPath = normalizePath(Astro.url.pathname);
             {group.map((item) => (
               <a
                 href={item.href}
-                class:list={['nav-link', item.badge && 'badge']}
+                class="nav-link"
                 aria-current={currentPath === normalizePath(item.href) ? 'page' : undefined}
               >
                 {item.label}

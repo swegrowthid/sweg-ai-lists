@@ -123,7 +123,6 @@ html[data-theme="dark"] .login-link { color: #10251b; }
 #topnav .nav-link { padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: .9rem; text-decoration: none; white-space: nowrap; }
 #topnav .nav-link:hover { background: var(--surface-soft); color: var(--ink); }
 .nav-menu { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 120px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 22px rgb(20 40 30 / 10%); }
-#topnav .nav-link.badge { color: var(--accent); font-weight: 600; }
 #topnav .nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 650; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 main { min-height: 55vh; }
 .site-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 56px; padding: 18px 0 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
@@ -232,6 +231,13 @@ html[data-theme="dark"] .searchbar button:not(.chip), html[data-theme="dark"] .f
 .tools-hint { margin: 0 0 10px; }
 .tool-origin-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .7rem; font-weight: 650; vertical-align: 2px; white-space: nowrap; }
 
+/* Contribution callout under the /tools header: .box supplies the surface */
+.box.tools-contribute { box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin: 14px 0 0; padding: 8px 13px 8px 11px; }
+.tools-contribute-icon { flex: 0 0 auto; width: 17px; height: 17px; fill: var(--muted); }
+.tools-contribute span { color: var(--muted); font-size: .88rem; line-height: 1.5; }
+.tools-contribute strong { color: var(--ink); font-weight: 650; }
+.tools-contribute a { font-weight: 600; }
+
 /* Per-row vote toggle in the tools table: chip visuals at row size. */
 .rows .votes-cell { text-align: right; }
 .vote-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: .75rem; }
@@ -313,10 +319,6 @@ html[data-theme="dark"] .searchbar button:not(.chip), html[data-theme="dark"] .f
 #card th { color: var(--muted); font-weight: 500; }
 ol, ul { padding-left: 1.3em; }
 li { margin: 5px 0; }
-.wanted-table { width: 100%; border-collapse: collapse; }
-.wanted-table td { padding: 12px 10px 12px 0; border-bottom: 1px solid var(--line); }
-.wanted-table .d { color: var(--muted); font-size: .82rem; white-space: nowrap; }
-.wanted-table .badge { padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .72rem; }
 
 @media (max-width: 800px) {
   body { padding: 16px 20px; }
@@ -388,6 +390,8 @@ li { margin: 5px 0; }
   .tools-rows td.d { order: 3; display: inline-block; width: auto; font-size: .72rem; }
   .tools-rows td.votes-cell { order: 4; margin-left: auto; margin-right: 0; }
   .tools-rows .tool-origin-tag { margin-left: 5px; padding: 0 6px; font-size: .66rem; vertical-align: 1px; }
+  .box.tools-contribute { display: flex; align-items: flex-start; padding: 9px 12px; }
+  .tools-contribute-icon { margin-top: 2px; }
   .tools-filter-panel { padding: 12px; gap: 10px; }
   .tools-filter-panel .chip { min-height: 36px; padding: 6px 12px; }
   .tools-filter-panel .quick-chip { min-height: 32px; padding: 5px 10px; }
@@ -399,10 +403,6 @@ li { margin: 5px 0; }
   .searchbar button:not(.chip) { grid-column: auto; }
   .detail-actions { align-items: stretch; }
   .copy-button { align-self: flex-start; }
-  .wanted-table, .wanted-table tbody, .wanted-table tr { display: block; }
-  .wanted-table tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .wanted-table td { display: block; padding: 2px 0; border: 0; }
-  .wanted-table .d { font-size: .75rem; }
   .site-footer { gap: 8px 13px; margin-top: 38px; }
 }
 
