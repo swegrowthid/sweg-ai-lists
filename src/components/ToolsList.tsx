@@ -73,7 +73,7 @@ function Row({
       <td className="d">{row.date}</td>
       <td className="entry-main">
         {row.url ? (
-          <a className="entry-title" href={row.url}>
+          <a className="entry-title" href={row.url} target="_blank" rel="noopener noreferrer">
             {row.title}
           </a>
         ) : (
