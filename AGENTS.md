@@ -29,7 +29,7 @@ src/pages/s/[slug].astro  category listing (paths generated from CATEGORIES)
 src/pages/entry/[slug].astro  detail shell (.posting layout, body client-rendered by postDetail.ts)
 src/pages/search.astro    search form only (SearchHero)
 src/pages/skill.astro     skills list: category chips + live search over prerendered rows
-src/pages/news.astro      AI News Digest - prerenders page 1; vanilla controller pages/filters server-side (URL carries q/group/source/page); date-grouped rows, external links, no detail page
+src/pages/news.astro      AI News Digest - prerenders page 1; vanilla controller pages/filters server-side (URL carries q/group/source/page); date-grouped rows, external links, no detail page; 7-day podcast video preview grid links to YouTube
 src/pages/tools.astro     AI tools catalog - prerenders page 1 (rows + count + pager); ToolsList island pages server-side from the DB-backed /tools API
 src/components/           EntryRows (list table), ToolsList.tsx (React island: server-paged tools table, chip filters, debounced search)
 src/layouts/Base.astro    masthead, topnav, footer, global stylesheet
@@ -61,7 +61,7 @@ bunx astro check   # type check, must be 0 errors
 
 ## Important Files
 
-- `src/lib/api.ts`: zod schemas, fetchers, and mappers (`postToRow`). Wire fields change here first; the backend `api/openapi.yaml` is the contract source. News paging goes through `fetchNewsPage`/`fetchNewsSources`, which also accept the legacy bare-array response during deploy windows.
+- `src/lib/api.ts`: zod schemas, fetchers, and mappers (`postToRow`). Wire fields change here first; the backend `api/openapi.yaml` is the contract source. News paging goes through `fetchNewsPage`/`fetchNewsSources`, which also accept the legacy bare-array response during deploy windows. Podcast video previews come from `fetchNewsVideos` (`GET /news/videos`, rolling 7-day window).
 - `src/data/site.ts`: brand text, categories, nav. Rename here, not in pages.
 - `src/layouts/Base.astro`: every page renders through it. `crumb` prop adds a breadcrumb segment.
 - `src/styles/style.css`: design tokens (link `#0000ee`, accent `#551a8b`, green `#060`, 980px column, 600px breakpoint).

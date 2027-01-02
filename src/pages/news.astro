@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
-import { fetchNewsPage, fetchNewsSources } from '../lib/api';
-import type { ApiNewsPage, ApiNewsSource } from '../lib/api';
+import { fetchNewsPage, fetchNewsSources, fetchNewsVideos } from '../lib/api';
+import type { ApiNewsPage, ApiNewsSource, ApiNewsVideo } from '../lib/api';
 import {
   DEFAULT_NEWS_PARAMS,
   DEFAULT_NEWS_SOURCE,
@@ -12,6 +12,7 @@ import {
   newsPagerHtml,
   newsResultRange,
   newsRowsHtml,
+  newsVideosHtml,
 } from '../lib/news';
 
 /** The build renders the canonical default state (the default source): a
@@ -34,6 +35,14 @@ try {
 } catch {
   sources = [];
 }
+let videos: ApiNewsVideo[] = [];
+try {
+  videos = await fetchNewsVideos();
+} catch {
+  videos = [];
+}
+const videosHtml = newsVideosHtml(videos, { now: new Date() });
+const hasVideos = videosHtml !== '';
 const groupCounts = newsGroupCounts(sources);
 const sourceTotal = sources.reduce((sum, source) => sum + source.count, 0);
 const hasRows = !!page && page.data.length > 0;
@@ -120,8 +129,16 @@ const showEmpty = !!page && page.data.length === 0;
     <nav class="pager" id="news-pager" aria-label="News pages" set:html={page ? newsPagerHtml(canonical, page.meta) : ''}></nav>
   </div>
 
+  <section class="news-videos" id="news-videos" aria-labelledby="news-videos-heading" hidden={!hasVideos}>
+    <div class="section-heading">
+      <h2 id="news-videos-heading">AI video podcasts</h2>
+      <span class="small muted">Last 7 days, opens on YouTube</span>
+    </div>
+    <div class="video-grid" id="news-videos-grid" set:html={videosHtml}></div>
+  </section>
+
   <script>
-    import { fetchNewsPage, fetchNewsSources } from '../lib/api';
+    import { fetchNewsPage, fetchNewsSources, fetchNewsVideos } from '../lib/api';
     import type { ApiNewsPage, ApiNewsSource } from '../lib/api';
     import { revealPressedChip } from '../lib/chips';
     import {
@@ -136,6 +153,8 @@ const showEmpty = !!page && page.data.length === 0;
       newsResultRange,
       newsRowsHtml,
       newsSourcesIn,
+      newsVideoInWindow,
+      newsVideosHtml,
       readNewsParams,
       withNewsGroup,
       withRegistrySource,
@@ -162,6 +181,8 @@ const showEmpty = !!page && page.data.length === 0;
     const retryBtn = document.getElementById('news-retry');
     const searchForm = document.getElementById('news-searchbar')!;
     const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('#news-searchbar .chip[data-group]'));
+    const videosSection = document.getElementById('news-videos');
+    const videosGrid = document.getElementById('news-videos-grid');
 
     // The build snapshot is the degraded fallback: a failed live fetch puts
     // it back so the page never goes blank.
@@ -320,6 +341,28 @@ const showEmpty = !!page && page.data.length === 0;
       syncControls(state, input.value);
     }
 
+    function pruneStaleVideoCards(): void {
+      if (!videosSection || !videosGrid) return;
+      const now = new Date();
+      for (const card of Array.from(videosGrid.querySelectorAll<HTMLElement>('.video-card'))) {
+        if (!newsVideoInWindow(card.dataset.publishedAt ?? '', now)) card.remove();
+      }
+      if (videosGrid.children.length === 0) videosSection.hidden = true;
+    }
+
+    async function refreshVideos() {
+      if (!videosSection || !videosGrid) return;
+      try {
+        const videos = await fetchNewsVideos();
+        const html = newsVideosHtml(videos, { now: new Date() });
+        videosGrid.innerHTML = html;
+        videosSection.hidden = html === '';
+      } catch {
+        // The build snapshot stays, re-filtered against the visitor's clock.
+        pruneStaleVideoCards();
+      }
+    }
+
     function emptyMessage(next: NewsParams): string {
       if (activeNewsFilters(next).length === 0) return 'No news yet. Check back soon.';
       const source = sources.find((item) => item.name === next.source);
@@ -472,6 +515,7 @@ const showEmpty = !!page && page.data.length === 0;
     retryBtn?.addEventListener('click', () => {
       void load(state);
       void refreshSources();
+      void refreshVideos();
     });
 
     // In-table group and source links plus pager links are real /news URLs;
@@ -502,5 +546,7 @@ const showEmpty = !!page && page.data.length === 0;
     syncControls(state);
     void load(state);
     void refreshSources();
+    pruneStaleVideoCards();
+    void refreshVideos();
   </script>
 </Base>

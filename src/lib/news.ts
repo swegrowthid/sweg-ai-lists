@@ -4,7 +4,7 @@
  *  identical markup. */
 
 import { NEWS_SOURCE, newsDate } from './api';
-import type { ApiNews, ApiNewsSource, ApiPageMeta, NewsQuery } from './api';
+import type { ApiNews, ApiNewsSource, ApiNewsVideo, ApiPageMeta, NewsQuery } from './api';
 
 function esc(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -258,6 +258,58 @@ export function newsRowsHtml(entries: ApiNews[], options: { grouped?: boolean; n
     html += newsRowHtml(entry, now);
   }
   return html;
+}
+
+/** Podcast videos stay listed for a rolling seven days. Keep this value in
+ *  step with the backend VideoWindow so a stale build never shows older
+ *  uploads. */
+export const NEWS_VIDEO_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
+/** Canonical YouTube watch URL for a validated video id, or ''. */
+export function newsVideoUrl(youtubeId: string): string {
+  return YOUTUBE_ID_PATTERN.test(youtubeId) ? `https://www.youtube.com/watch?v=${youtubeId}` : '';
+}
+
+/** Thumbnail URL derived from a validated video id, or ''. */
+export function newsVideoThumb(youtubeId: string): string {
+  return YOUTUBE_ID_PATTERN.test(youtubeId) ? `https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg` : '';
+}
+
+/** True when published_at falls inside the rolling seven-day window up to now. */
+export function newsVideoInWindow(publishedAt: string, now: Date = new Date()): boolean {
+  const published = Date.parse(publishedAt);
+  if (!Number.isFinite(published)) return false;
+  const current = now.getTime();
+  return published <= current && published >= current - NEWS_VIDEO_WINDOW_MS;
+}
+
+/** Preview card for one podcast video. The whole card opens YouTube in a new
+ *  tab; title and channel are escaped text, and the href and thumbnail come
+ *  from the validated id, never from the feed's raw URL. */
+export function newsVideoCardHtml(video: ApiNewsVideo, now: Date = new Date()): string {
+  const href = newsVideoUrl(video.youtube_id);
+  const thumb = newsVideoThumb(video.youtube_id);
+  if (!href || !thumb) return '';
+  const title = esc(video.title);
+  const meta = esc(`${video.channel} · ${newsDate(video, now)}`);
+  return (
+    `<a class="video-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-published-at="${esc(video.published_at)}">` +
+    `<img src="${esc(thumb)}" alt="" width="320" height="180" loading="lazy" decoding="async">` +
+    `<span class="video-card-body"><span class="video-card-title">${title}</span>` +
+    `<span class="video-card-meta">${meta}</span></span></a>`
+  );
+}
+
+/** Grid inner HTML for the videos inside the rolling window, in the order
+ *  the backend gave (newest first). */
+export function newsVideosHtml(videos: ApiNewsVideo[], options: { now?: Date } = {}): string {
+  const now = options.now ?? new Date();
+  return videos
+    .filter((video) => newsVideoInWindow(video.published_at, now))
+    .map((video) => newsVideoCardHtml(video, now))
+    .join('');
 }
 
 /** Page numbers for the pager: every page when short, otherwise first, last,

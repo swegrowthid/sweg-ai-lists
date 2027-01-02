@@ -251,6 +251,16 @@ main { min-height: 55vh; }
 .rows tr.news-day-head, .rows tr.news-day-head:hover { background: none; }
 .rows tr.news-day-head th { padding: 12px 16px 0; color: var(--ink); font-size: .9rem; font-weight: 700; text-align: left; }
 
+/* AI video podcasts on /news: preview cards open YouTube in a new tab */
+.news-videos { margin-top: 28px; }
+.video-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.video-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-decoration: none; transition: background .12s ease; }
+.video-card:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.video-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 1px solid var(--line); background: var(--surface-soft); }
+.video-card-body { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
+.video-card-title { display: -webkit-box; overflow: hidden; color: var(--ink); font-size: .92rem; font-weight: 650; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.video-card-meta { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+
 /* Detail pages and API-post actions */
 .posting { max-width: 790px; }
 .posting h1 { font-size: clamp(2rem, 4vw, 2.7rem); }
@@ -315,6 +325,7 @@ li { margin: 5px 0; }
   .rows .col-author { width: 92px; }
   .filter-select select { width: 150px; }
   .facet + .facet { padding-left: 0; border-left: 0; }
+  .video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 600px) {
@@ -358,6 +369,8 @@ li { margin: 5px 0; }
   .rows tr.news-day-head th { padding: 0; }
   .box.tools-contribute { display: flex; align-items: flex-start; }
   .tools-contribute-icon { margin-top: 3px; }
+  .news-videos { margin-top: 22px; }
+  .video-grid { grid-template-columns: 1fr; }
   .filter-panel { flex-flow: row wrap; gap: 10px; padding: 12px; }
   .filter-top, .filter-facets { display: contents; }
   .filter-search, .facet-wide { flex: 1 0 100%; }
