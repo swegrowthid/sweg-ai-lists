@@ -36,16 +36,40 @@ export interface NewsParams {
   page: number;
 }
 
+/** Source shown first when /news opens bare (no q, group, or source in the
+ *  URL). The registry spelling matters: the API matches source names
+ *  case-insensitively, and `withRegistrySource` canonicalizes the rest. */
+export const DEFAULT_NEWS_SOURCE = NEWS_SOURCE;
+
+/** URL value for the explicit all-sources view. Internal state keeps `''`
+ *  for all sources; the API treats the literal name `all` as an unknown
+ *  source, so this spelling never leaves the frontend. */
+export const ALL_NEWS_SOURCES = 'all';
+
+/** The canonical state /news opens with: the default source, no lens, page 1. */
+export const DEFAULT_NEWS_PARAMS: NewsParams = { q: '', group: '', source: DEFAULT_NEWS_SOURCE, page: 1 };
+
 /** Read the query out of a URL search string (`location.search` or a link's
- *  `?...` part). Unknown group values fall back to unfiltered. */
+ *  `?...` part). Unknown group values fall back to unfiltered. A bare URL
+ *  (no q, group, or source) opens on the default source; an explicit
+ *  `source=all` is the all-sources view. */
 export function readNewsParams(search: string): NewsParams {
   const params = new URLSearchParams(search);
-  const group = params.get('group') ?? '';
+  const groupRaw = params.get('group') ?? '';
+  const group = NEWS_GROUPS.some((g) => g.value === groupRaw) ? groupRaw : '';
+  const q = params.get('q') ?? '';
   const parsed = Number.parseInt(params.get('page') ?? '1', 10);
+  const rawSource = params.get('source');
+  let source = '';
+  if (rawSource === null) {
+    source = !group && !q.trim() ? DEFAULT_NEWS_SOURCE : '';
+  } else if (rawSource.trim().toLowerCase() !== ALL_NEWS_SOURCES) {
+    source = rawSource;
+  }
   return {
-    q: params.get('q') ?? '',
-    group: NEWS_GROUPS.some((g) => g.value === group) ? group : '',
-    source: params.get('source') ?? '',
+    q,
+    group,
+    source,
     page: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1,
   };
 }
@@ -56,7 +80,12 @@ export function newsHrefFor(next: NewsParams, withPage = false): string {
   const params = new URLSearchParams();
   if (next.q) params.set('q', next.q);
   if (next.group) params.set('group', next.group);
-  if (next.source) params.set('source', next.source);
+  const bare = !next.q.trim() && !next.group;
+  if (next.source) {
+    if (!(bare && next.source === DEFAULT_NEWS_SOURCE)) params.set('source', next.source);
+  } else if (bare) {
+    params.set('source', ALL_NEWS_SOURCES);
+  }
   if (withPage || next.page > 1) params.set('page', String(next.page));
   const search = params.toString();
   return `/news/${search ? `?${search}` : ''}`;
@@ -122,7 +151,11 @@ export function activeNewsFilters(next: NewsParams): { key: NewsFilterKey; label
   const q = next.q.trim();
   if (q) filters.push({ key: 'q', label: `Search: "${q}"` });
   if (next.group) filters.push({ key: 'group', label: `Lens: ${newsGroupLabel(next.group)}` });
-  if (next.source) filters.push({ key: 'source', label: `Source: ${next.source}` });
+  if (next.source && next.source !== DEFAULT_NEWS_SOURCE) {
+    filters.push({ key: 'source', label: `Source: ${next.source}` });
+  } else if (!next.source && !next.group && !q) {
+    filters.push({ key: 'source', label: 'Source: All sources' });
+  }
   return filters;
 }
 
