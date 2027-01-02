@@ -105,7 +105,8 @@ const NewsSourceSchema = z.object({
 });
 
 const ToolSchema = z.object({
-  /** Source-table id, PREFIX-NNN: P = providers, CA = coding-agents, ADE = ade. */
+  /** Source-table id, PREFIX-NNN: P = providers, CA = coding-agents, ADE = ade,
+   *  PA = personal-agents. */
   id: z.string(),
   category: z.string(),
   name: z.string(),
@@ -410,8 +411,9 @@ export async function fetchNewsSources(fetchImpl?: FetchLike): Promise<ApiNewsSo
 }
 
 export interface ToolQuery {
-  /** Group name: all, provider, coding-agent or ade. The source slugs and id
-   *  prefixes (providers, coding-agents, p, ca, ...) resolve to the same rows. */
+  /** Group name: all, provider, coding-agent, ade or personal-agent. The source
+   *  slugs and id prefixes (providers, coding-agents, p, ca, ...) resolve to the
+   *  same rows. */
   group?: string;
   /** Older spelling of `group`; the API still reads it. */
   category?: string;
@@ -739,12 +741,13 @@ export function toolSummary(tool: ApiTool): string {
   return parts.filter(Boolean).join(' · ');
 }
 
-/** Display names for the three fixed tool categories (slug -> label). The
- *  /tools filter select is hardcoded to these plus "all". */
+/** Display names for the fixed tool categories (slug -> label). The /tools
+ *  filter is hardcoded to these plus "all". */
 export const TOOL_CATEGORY_NAME: Record<string, string> = {
   providers: 'Providers',
   'coding-agents': 'Coding Agents',
   ade: 'AI Dev Environment',
+  'personal-agents': 'Personal AI Agents',
 };
 
 /** Group query value for each source category slug. The API reads a slug and a
@@ -753,6 +756,7 @@ export const TOOL_GROUP_VALUE: Record<string, string> = {
   providers: 'provider',
   'coding-agents': 'coding-agent',
   ade: 'ade',
+  'personal-agents': 'personal-agent',
 };
 
 /** A tool as an EntryRows row. Title links out to the tool's website; the

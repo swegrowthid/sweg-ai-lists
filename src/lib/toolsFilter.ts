@@ -7,7 +7,7 @@ import type { ToolQuery } from './api';
 export const TOOL_PAGE_SIZE = 50;
 export const TOOL_PATH = '/tools/';
 
-export type ToolGroupValue = '' | 'provider' | 'coding-agent' | 'ade';
+export type ToolGroupValue = '' | 'provider' | 'coding-agent' | 'ade' | 'personal-agent';
 
 export interface QuickQuery {
   readonly label: string;
@@ -63,6 +63,13 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
       { label: 'local-first', q: 'local-first' },
       { label: 'diff review', q: 'diff review' },
     ],
+  },
+  {
+    value: 'personal-agent',
+    label: 'Personal AI Agents',
+    hint: 'Personal AI Agents: assistants for individual tasks and workflows.',
+    searchPlaceholder: 'Search personal AI agents by name or website...',
+    quickQueries: [],
   },
 ];
 
