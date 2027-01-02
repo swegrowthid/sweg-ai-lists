@@ -1,3 +1,6 @@
+---
+import { TOOL_GROUPS, toolHrefFor, DEFAULT_TOOL_PARAMS } from '../lib/toolsFilter';
+---
 <section class="home-hero">
   <div class="home-hero-copy">
     <p class="eyebrow">community-built · practical by design</p>
@@ -14,6 +17,10 @@
     <input id="search-query" type="search" name="q" aria-label="Search skills" placeholder="Search skills" />
     <button type="submit" aria-label="Search">Search</button>
   </form>
+  <p class="hero-links">
+    <span>Browse tools:</span>
+    {TOOL_GROUPS.filter((g) => g.value).map((g) => <a href={toolHrefFor({ ...DEFAULT_TOOL_PARAMS, group: g.value })}>{g.label}</a>)}
+  </p>
 </section>
 
 <script>

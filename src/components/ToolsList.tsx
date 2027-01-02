@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type SyntheticEvent } from 'react';
 import {
   ApiError,
-  fetchToolCategories,
   fetchTools,
   toolToRow,
   unvoteTool,
   voteTool,
   TOOL_CATEGORY_NAME,
 } from '../lib/api';
-import type { ApiPageMeta, ApiRow, ApiTool, FetchLike } from '../lib/api';
+import type { ApiPageMeta, ApiRow, ApiTool } from '../lib/api';
+import { revealPressedChip } from '../lib/chips';
 import { ensurePair, handleExpiredSession, isTokenExpired, storedPair } from '../lib/session';
 import {
   DEFAULT_TOOL_PARAMS,
@@ -17,12 +17,12 @@ import {
   TOOL_PATH,
   TOOL_SORT_OPTIONS,
   activeToolFilters,
+  fetchToolFacetCounts,
   normalizeToolGroup,
   normalizeToolSort,
   readToolParams,
   sameToolParams,
   toolApiQuery,
-  toolGroupCounts,
   toolGroupMeta,
   toolHrefFor,
   toolPageItems,
@@ -70,7 +70,6 @@ function Row({
 }) {
   return (
     <tr {...row.attrs}>
-      <td className="d">{row.date}</td>
       <td className="entry-main">
         {row.url ? (
           <a className="entry-title" href={row.url} target="_blank" rel="noopener noreferrer">
@@ -91,6 +90,7 @@ function Row({
         </a>
       </td>
       <td className="c author-cell">{row.author}</td>
+      <td className="d">{row.date}</td>
       <td className="c votes-cell">
         {signedIn ? (
           <button
@@ -146,6 +146,10 @@ export default function ToolsList({
   const [signedIn, setSignedIn] = useState(false);
   const [pendingVote, setPendingVote] = useState<string | null>(null);
   const [voteError, setVoteError] = useState('');
+  const panelRef = useRef<HTMLFormElement>(null);
+  const countRef = useRef<HTMLParagraphElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const typeChipsRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -196,6 +200,10 @@ export default function ToolsList({
   }, [query, hydrated, attempt, tools, meta]);
 
   useEffect(() => {
+    revealPressedChip(typeChipsRef.current);
+  }, [query.group, counts]);
+
+  useEffect(() => {
     if (!hydrated || input.trim() === query.q) return;
     if (debounceRef.current !== null) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
@@ -214,34 +222,22 @@ export default function ToolsList({
   }, [input, query, hydrated]);
 
   useEffect(() => {
+    if (!hydrated) return;
     const controller = new AbortController();
-    const fetchWithSignal: FetchLike = (resource, init) =>
-      fetch(resource, {
-        ...init,
-        signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
-      });
-    fetchToolCategories(fetchWithSignal)
-      .then((cats) => {
+    fetchToolFacetCounts({ q: query.q, group: query.group, indonesian: query.indonesian }, controller.signal)
+      .then((next) => {
         if (controller.signal.aborted) return;
-        setCounts(toolGroupCounts(cats));
+        setCounts(next.groups);
+        setIndonesianCount(next.indonesian);
       })
       .catch(() => {
-        // Counts are decoration; the state notice already covers a dead API.
+        if (controller.signal.aborted) return;
+        // A stale count would describe other filters, so show none.
+        setCounts(null);
+        setIndonesianCount(null);
       });
     return () => controller.abort();
-  }, [attempt]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchTools({ indonesian: true, perPage: 1 }, undefined, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setIndonesianCount(result.meta.total);
-      })
-      .catch(() => {
-        // Counts are decoration; the state notice already covers a dead API.
-      });
-    return () => controller.abort();
-  }, [attempt]);
+  }, [query.q, query.group, query.indonesian, hydrated, attempt]);
 
   function commit(next: ToolParams, mode: 'push' | 'replace', withPage = false): void {
     if (debounceRef.current !== null) {
@@ -261,6 +257,7 @@ export default function ToolsList({
   }
 
   function clearSearch(): void {
+    searchRef.current?.focus();
     setInput('');
     commit({ ...query, q: '', page: 1 }, 'push');
   }
@@ -284,7 +281,13 @@ export default function ToolsList({
     commit({ ...query, q: nextQ, page: 1 }, 'push');
   }
 
+  // The pressed control unmounts, which would drop keyboard focus to the top of the page.
+  function focusCount(): void {
+    countRef.current?.focus({ preventScroll: true });
+  }
+
   function removeFilter(key: ActiveToolFilter['key']): void {
+    focusCount();
     if (key === 'group') {
       commit({ ...query, q: input.trim(), group: '', page: 1 }, 'push');
     } else if (key === 'indonesian') {
@@ -298,6 +301,7 @@ export default function ToolsList({
   }
 
   function jumpTo(page: number): void {
+    focusCount();
     commit({ ...query, q: input.trim(), page }, 'push', true);
   }
 
@@ -305,6 +309,7 @@ export default function ToolsList({
     if (!isPlainLeftClick(event)) return;
     event.preventDefault();
     jumpTo(page);
+    panelRef.current?.scrollIntoView({ block: 'start' });
   }
 
   function goCategory(event: MouseEvent<HTMLAnchorElement>, category: string): void {
@@ -316,6 +321,7 @@ export default function ToolsList({
   }
 
   function clearFilters(): void {
+    focusCount();
     setInput('');
     commit(DEFAULT_TOOL_PARAMS, 'push');
   }
@@ -365,27 +371,22 @@ export default function ToolsList({
   const needle = query.q.trim();
   const activeFilters = activeToolFilters(query);
   const hasFilter = Boolean(needle || query.group || query.indonesian);
-  const hint = [
-    activeGroup.hint,
-    query.indonesian ? 'Indonesian creators: tools made by Indonesian creators and companies.' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
   const loginHref = `/login?next=${encodeURIComponent(hydrated ? toolHrefFor(query) : TOOL_PATH)}`;
 
   return (
     <>
-      <form className="tools-filter-panel" role="search" onSubmit={handleSearchSubmit}>
-        <div className="tools-filter-top">
-          <div className="tools-search-box">
+      <form ref={panelRef} className="filter-panel" role="search" onSubmit={handleSearchSubmit}>
+        <div className="filter-top">
+          <div className="filter-search">
             <label className="sr-only" htmlFor="tool-q">
               Search AI tools
             </label>
-            <svg className="tools-search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+            <svg className="filter-search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
               <circle cx="8.7" cy="8.7" r="5.8" stroke="currentColor" strokeWidth="1.7" />
               <path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
             </svg>
             <input
+              ref={searchRef}
               id="tool-q"
               type="search"
               value={input}
@@ -395,7 +396,7 @@ export default function ToolsList({
             {input ? (
               <button
                 type="button"
-                className="tools-search-clear"
+                className="filter-search-clear"
                 aria-label="Clear search"
                 onClick={clearSearch}
               >
@@ -403,7 +404,7 @@ export default function ToolsList({
               </button>
             ) : null}
           </div>
-          <div className="tools-sort-box">
+          <div className="filter-select">
             <label className="control-label" htmlFor="tool-sort">
               Sort
             </label>
@@ -417,16 +418,17 @@ export default function ToolsList({
           </div>
         </div>
 
-        <div className="tools-filter-facets">
-          <div className="tools-facet tools-facet-type">
+        <div className="filter-facets">
+          <div className="facet facet-wide">
             <span className="control-label">Type</span>
-            <div className="chips" role="group" aria-label="Filter tools by type">
+            <div ref={typeChipsRef} className="chips" role="group" aria-label="Filter tools by type">
               {TOOL_GROUPS.map((g) => (
                 <button
                   key={g.value || 'all'}
                   type="button"
                   className="chip"
                   aria-pressed={query.group === g.value}
+                  disabled={counts !== null && query.group !== g.value && g.value !== '' && !counts[g.value]}
                   onClick={() => pickGroup(g.value !== '' && query.group === g.value ? '' : g.value)}
                 >
                   {g.label}
@@ -436,13 +438,14 @@ export default function ToolsList({
             </div>
           </div>
 
-          <div className="tools-facet tools-facet-origin">
+          <div className="facet">
             <span className="control-label">Origin</span>
             <div className="chips" role="group" aria-label="Filter tools by creator origin">
               <button
                 type="button"
                 className="chip"
                 aria-pressed={query.indonesian}
+                disabled={indonesianCount === 0 && !query.indonesian}
                 onClick={pickIndonesian}
               >
                 Indonesian creators
@@ -453,7 +456,7 @@ export default function ToolsList({
         </div>
 
         {activeGroup.quickQueries.length > 0 ? (
-          <div className="tools-quick-row">
+          <div className="facet facet-wide facet-quick">
             <span className="control-label">Quick filter</span>
             <div className="chips" role="group" aria-label="Quick search filters">
               {activeGroup.quickQueries.map((item) => (
@@ -472,41 +475,35 @@ export default function ToolsList({
         ) : null}
       </form>
 
-      {activeFilters.length > 0 ? (
-        <div className="tools-active-bar" aria-label="Active filters">
-          <span className="tools-active-label">Active:</span>
-          {activeFilters.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className="active-filter-pill"
-              aria-label={`Remove ${item.label}`}
-              onClick={() => removeFilter(item.key)}
-            >
-              <span>{item.label}</span>
-              <span className="active-filter-x" aria-hidden="true">
-                ×
-              </span>
-            </button>
-          ))}
-          <button type="button" className="linkbutton tools-clear-all" onClick={clearFilters}>
-            Clear all
-          </button>
-        </div>
-      ) : null}
-
-      {hint ? <p className="small muted tools-hint">{hint}</p> : null}
-
-      <div className="tools-list-meta">
-        <p className="small" id="count">
+      <div className="list-meta">
+        <p ref={countRef} className="list-count" id="count" aria-live="polite" tabIndex={-1}>
           {toolResultRange(viewMeta.page, viewMeta.per_page, rows.length, viewMeta.total)}
         </p>
+        {activeFilters.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className="filter-pill"
+            aria-label={`Remove ${item.label}`}
+            onClick={() => removeFilter(item.key)}
+          >
+            <span>{item.label}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        {activeFilters.length > 0 ? (
+          <button type="button" className="linkbutton filter-clear" onClick={clearFilters}>
+            Clear all
+          </button>
+        ) : null}
         {!signedIn ? (
-          <p className="small muted tools-login-guidance">
+          <p className="small list-note">
             To thumb up, <a href={loginHref}>log in</a> first.
           </p>
         ) : null}
       </div>
+
+      {activeGroup.hint ? <p className="small list-hint">{activeGroup.hint}</p> : null}
 
       {voteError ? (
         <p className="small err" role="alert">
@@ -535,7 +532,16 @@ export default function ToolsList({
       ) : null}
 
       {rows.length > 0 ? (
-        <table className="rows tools-rows" aria-busy={busy}>
+        <table className="rows" aria-busy={busy}>
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col" className="col-category">Type</th>
+              <th scope="col" className="col-author">Status</th>
+              <th scope="col" className="col-date">Updated</th>
+              <th scope="col" className="col-votes">Thumbs</th>
+            </tr>
+          </thead>
           <tbody>
             {mappedRows.map(({ tool, row }) => (
               <Row

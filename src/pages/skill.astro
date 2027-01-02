@@ -1,9 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
 import EntryRows from '../components/EntryRows.astro';
-import { CATEGORIES } from '../data/site';
-import { fetchCategories, fetchPosts, postToRow } from '../lib/api';
-import type { ApiCategory, ApiPost } from '../lib/api';
+import { fetchPosts } from '../lib/api';
+import type { ApiPost } from '../lib/api';
+import { categoriesInUse, postListRows, rowCategories } from '../lib/posts';
 
 let apiPosts: ApiPost[] = [];
 try {
@@ -12,133 +12,305 @@ try {
   apiPosts = [];
 }
 
-let apiCategories: ApiCategory[] = [];
-try {
-  apiCategories = await fetchCategories();
-} catch {
-  apiCategories = [];
-}
-
 // The site builds to static HTML, so a query string never reaches this file at
-// runtime. Every API post is rendered once with data-* filter keys; the inline
-// script applies q/kind/category from the URL. Without JS the full list still
-// renders, which is the right degraded behavior for a skills page.
-// postToRow hangs data-kind ("post"), data-category (first slug) and data-text
-// (title + summary) on each row, and renders the date from created_at, which
-// is what we sort on.
-const rows = apiPosts
-  .map((post) => {
-    const ts = Date.parse(post.created_at) || 0;
-    const row = postToRow(post);
-    return { ts, row: { ...row, attrs: { ...row.attrs, 'data-source': 'api', 'data-ts': String(ts) } } };
-  })
-  .sort((a, b) => b.ts - a.ts)
-  .map((item) => item.row);
-
-const catOptions: { slug: string; name: string }[] = CATEGORIES.map((c) => ({ slug: c.slug, name: c.name }));
-for (const cat of apiCategories) {
-  if (!catOptions.some((c) => c.slug === cat.slug)) catOptions.push({ slug: cat.slug, name: cat.name });
-}
+// runtime. Every post is rendered once with data-* filter keys, and the inline
+// script applies q/category from the URL. Without JS the full list still renders.
+const rows = postListRows(apiPosts);
+const categoryLists = rows.map((row) => rowCategories(row.attrs['data-categories']));
+const chips = [
+  { slug: '', name: 'All', count: rows.length },
+  ...categoriesInUse(categoryLists.flat()).map((c) => ({
+    ...c,
+    count: categoryLists.filter((list) => list.some((item) => item.slug === c.slug)).length,
+  })),
+];
 ---
 
 <Base title="AI Skills">
   <header class="page-head">
     <p class="eyebrow">community AI skills</p>
     <h1>AI Skills</h1>
-    <p class="lede">Browse community-shared AI skills. Filter by words, kind, or category.</p>
+    <p class="lede">Browse community-shared AI skills. Filter by words or category.</p>
   </header>
-  <form class="searchbar" method="get" action="/skill">
-    <div class="field">
-      <label class="inline" for="q">words</label>
-      <input type="text" id="q" name="q" />
+
+  <form class="filter-panel" id="skill-filters" role="search" method="get" action="/skill/">
+    <div class="filter-top">
+      <div class="filter-search">
+        <label class="sr-only" for="q">Search skills</label>
+        <svg class="filter-search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+          <circle cx="8.7" cy="8.7" r="5.8" stroke="currentColor" stroke-width="1.7"></circle>
+          <path d="m13 13 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+        </svg>
+        <input id="q" name="q" type="search" placeholder="Search skills by title" autocomplete="off" />
+        <button type="button" class="filter-search-clear" id="q-clear" aria-label="Clear search" hidden>×</button>
+      </div>
     </div>
-    <div class="field">
-      <label class="inline" for="kind">kind</label>
-      <select id="kind" name="kind">
-        <option value="">any</option>
-        <option value="post">post</option>
-      </select>
+    <div class="filter-facets">
+      <div class="facet facet-wide">
+        <span class="control-label">Category</span>
+        <div class="chips" id="category-chips" role="group" aria-label="Filter skills by category">
+          {chips.map((chip) => (
+            <button type="button" class="chip" data-slug={chip.slug} aria-pressed={chip.slug === '' ? 'true' : 'false'}>
+              <span>{chip.name}</span><span class="chip-count">{chip.count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
-    <div class="field">
-      <label class="inline" for="category">category</label>
-      <select id="category" name="category">
-        <option value="">any</option>
-        {catOptions.map((c) => <option value={c.slug}>{c.name}</option>)}
-      </select>
-    </div>
-    <button type="submit">search</button>
   </form>
 
-  <p class="small" id="count">{rows.length} posts</p>
+  <div class="list-meta" id="list-meta">
+    <p class="list-count" id="count" aria-live="polite" tabindex="-1">{rows.length} {rows.length === 1 ? 'post' : 'posts'}</p>
+  </div>
 
   <div id="results">
     <EntryRows rows={rows} />
   </div>
 
-  <p class="empty-state" id="empty" hidden>No results match those filters.</p>
+  <div class="empty-state" id="empty" hidden={rows.length > 0}>
+    <p id="empty-text">No posts yet. Check back soon.</p>
+    <button type="button" class="category-toggle" id="empty-clear" hidden>Clear filters</button>
+  </div>
 
   <script>
+    import { CATEGORY_NAME } from '../data/site';
     import { fetchPosts } from '../lib/api';
-    import { postRowsHtml } from '../lib/posts';
+    import { revealPressedChip } from '../lib/chips';
+    import { categoriesInUse, postListRows, postRowsHtml, rowCategories } from '../lib/posts';
+    import type { PostCategory } from '../lib/posts';
 
-    // Re-run on every same-document navigation so back/forward restores the
-    // filtered view instead of the unfiltered list.
-    function applyFilters() {
+    const SEARCH_DEBOUNCE_MS = 250;
+
+    interface Filters {
+      q: string;
+      category: string;
+    }
+
+    interface FilterRow {
+      element: HTMLTableRowElement;
+      text: string;
+      categories: PostCategory[];
+    }
+
+    function byId<T extends HTMLElement>(id: string): T {
+      const element = document.getElementById(id);
+      if (!element) throw new Error(`#${id} is missing`);
+      return element as T;
+    }
+
+    const form = byId<HTMLFormElement>('skill-filters');
+    const input = byId<HTMLInputElement>('q');
+    const inputClear = byId<HTMLButtonElement>('q-clear');
+    const chipGroup = byId('category-chips');
+    const listMeta = byId('list-meta');
+    const count = byId('count');
+    const empty = byId('empty');
+    const emptyText = byId('empty-text');
+    const emptyClear = byId<HTMLButtonElement>('empty-clear');
+    const table = byId('results').querySelector('table')!;
+    const tbody = table.tBodies[0]!;
+
+    let filters = readFilters();
+    let rows = readRows();
+    let debounce: number | undefined;
+
+    function readFilters(): Filters {
       const params = new URLSearchParams(location.search);
-      const q = (params.get('q') ?? '').trim().toLowerCase();
-      const kind = params.get('kind') ?? '';
-      const category = params.get('category') ?? '';
-      const active = q || kind || category;
+      return { q: (params.get('q') ?? '').trim(), category: params.get('category') ?? '' };
+    }
 
-      // Keep the form in sync when arriving via a link or a back navigation.
-      for (const [name, value] of Object.entries({ q: params.get('q') ?? '', kind, category })) {
-        const field = document.getElementById(name);
-        if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = value;
-      }
+    function hrefFor({ q, category }: Filters): string {
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (category) params.set('category', category);
+      const search = params.toString();
+      return `/skill/${search ? `?${search}` : ''}`;
+    }
 
-      const table = document.getElementById('results');
-      const rows = table ? Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr')) : [];
-      let shown = 0;
-      for (const row of rows) {
-        const haystack = row.getAttribute('data-text') ?? '';
-        const match =
-          (!q || haystack.includes(q)) &&
-          (!kind || row.getAttribute('data-kind') === kind) &&
-          (!category || row.getAttribute('data-category') === category);
-        if (match) shown += 1;
-        row.hidden = !match;
-      }
+    function readRows(): FilterRow[] {
+      return Array.from(tbody.rows, (element) => ({
+        element,
+        text: element.dataset.text ?? '',
+        categories: rowCategories(element.dataset.categories),
+      }));
+    }
 
-      const count = document.getElementById('count');
-      if (count) {
-        const filterNote = active ? ` matching ${[q && `"${params.get('q')}"`, kind, category].filter(Boolean).join(' ')}` : '';
-        count.textContent = `${shown} ${shown === 1 ? 'post' : 'posts'}${filterNote}`;
+    function inCategory(row: FilterRow, slug: string): boolean {
+      return !slug || row.categories.some((c) => c.slug === slug);
+    }
+
+    function commit(next: Filters, mode: 'push' | 'replace'): void {
+      clearTimeout(debounce);
+      if (next.q === filters.q && next.category === filters.category) return;
+      filters = next;
+      if (mode === 'push') history.pushState(null, '', hrefFor(next));
+      else history.replaceState(null, '', hrefFor(next));
+      render();
+    }
+
+    function setInput(value: string): void {
+      input.value = value;
+      inputClear.hidden = value === '';
+    }
+
+    function pickCategory(slug: string): void {
+      commit({ q: input.value.trim(), category: slug === filters.category ? '' : slug }, 'push');
+    }
+
+    function clearSearch(): void {
+      setInput('');
+      commit({ ...filters, q: '' }, 'push');
+    }
+
+    function clearAll(): void {
+      setInput('');
+      commit({ q: '', category: '' }, 'push');
+    }
+
+    function createChip(slug: string): HTMLButtonElement {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.slug = slug;
+      const total = document.createElement('span');
+      total.className = 'chip-count';
+      chip.append(document.createElement('span'), total);
+      return chip;
+    }
+
+    // Chips are updated in place, so the focused chip keeps focus and the row
+    // keeps its scroll position on a phone.
+    function renderChips(matching: FilterRow[]): void {
+      const used = rows.flatMap((row) => row.categories);
+      if (filters.category && !used.some((c) => c.slug === filters.category)) {
+        used.push({ slug: filters.category, name: CATEGORY_NAME[filters.category] ?? filters.category });
       }
-      const empty = document.getElementById('empty');
-      if (empty) empty.hidden = shown > 0;
+      const wanted = [{ slug: '', name: 'All' }, ...categoriesInUse(used)];
+      const current = new Map(
+        Array.from(chipGroup.querySelectorAll<HTMLButtonElement>('.chip'), (chip) => [chip.dataset.slug ?? '', chip]),
+      );
+      wanted.forEach(({ slug, name }, index) => {
+        const chip = current.get(slug) ?? createChip(slug);
+        current.delete(slug);
+        const total = matching.filter((row) => inCategory(row, slug)).length;
+        const pressed = slug === filters.category;
+        chip.children[0]!.textContent = name;
+        chip.children[1]!.textContent = String(total);
+        chip.setAttribute('aria-pressed', String(pressed));
+        chip.disabled = total === 0 && !pressed && slug !== '';
+        if (chipGroup.children[index] !== chip) chipGroup.insertBefore(chip, chipGroup.children[index] ?? null);
+      });
+      for (const stale of current.values()) stale.remove();
+    }
+
+    function createPill(label: string, onRemove: () => void): HTMLButtonElement {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'filter-pill';
+      pill.setAttribute('aria-label', `Remove ${label}`);
+      const text = document.createElement('span');
+      text.textContent = label;
+      const cross = document.createElement('span');
+      cross.setAttribute('aria-hidden', 'true');
+      cross.textContent = '×';
+      pill.append(text, cross);
+      pill.addEventListener('click', onRemove);
+      return pill;
+    }
+
+    function renderMeta(shown: number): void {
+      const text = `${shown} ${shown === 1 ? 'post' : 'posts'}`;
+      if (count.textContent !== text) count.textContent = text;
+      const controls: HTMLElement[] = [];
+      if (filters.category) {
+        const name = chipGroup.querySelector('.chip[aria-pressed="true"] span')?.textContent ?? filters.category;
+        controls.push(createPill(`Category: ${name}`, () => pickCategory(filters.category)));
+      }
+      if (filters.q) controls.push(createPill(`Search: "${filters.q}"`, clearSearch));
+      if (controls.length > 0) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'linkbutton filter-clear';
+        clear.textContent = 'Clear all';
+        clear.addEventListener('click', clearAll);
+        controls.push(clear);
+      }
+      // The count stays attached: moving a live region drops its focus and can
+      // swallow the announcement.
+      while (count.nextSibling) count.nextSibling.remove();
+      listMeta.append(...controls);
+    }
+
+    function render(): void {
+      const focused = document.activeElement;
+      const needle = filters.q.toLowerCase();
+      const matching = rows.filter((row) => row.text.includes(needle));
+      const shown = new Set(matching.filter((row) => inCategory(row, filters.category)));
+      for (const row of rows) row.element.hidden = !shown.has(row);
+      renderChips(matching);
+      renderMeta(shown.size);
+
+      const filtered = Boolean(filters.q || filters.category);
+      table.hidden = shown.size === 0;
+      empty.hidden = shown.size > 0;
+      emptyText.textContent = filtered ? 'No posts match those filters.' : 'No posts yet. Check back soon.';
+      emptyClear.hidden = !filtered;
+
+      // A removed, hidden, or disabled control drops keyboard focus to the top
+      // of the page. Hand it to the result count instead.
+      const lost =
+        focused instanceof HTMLButtonElement &&
+        (!focused.isConnected || focused.disabled || focused.closest('[hidden]') !== null);
+      if (lost) count.focus({ preventScroll: true });
+    }
+
+    function showUrlState(): void {
+      clearTimeout(debounce);
+      filters = readFilters();
+      setInput(filters.q);
+      render();
+      revealPressedChip(chipGroup);
     }
 
     // The list is baked at build time; refresh it once so posts created since
     // the last deploy appear without a rebuild. Failure keeps the snapshot.
-    async function refreshPosts() {
+    async function refreshPosts(): Promise<void> {
       let posts;
       try {
         posts = await fetchPosts();
       } catch {
         return;
       }
-      const tbody = document.querySelector<HTMLTableSectionElement>('#results .rows tbody');
-      if (!tbody) return;
-      posts.sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
-      tbody.innerHTML = postRowsHtml(posts, (post) => ({
-        'data-source': 'api',
-        'data-ts': String(Date.parse(post.created_at) || 0),
-      }));
-      applyFilters();
+      tbody.innerHTML = postRowsHtml(postListRows(posts));
+      rows = readRows();
+      render();
     }
 
-    applyFilters();
+    input.addEventListener('input', () => {
+      inputClear.hidden = input.value === '';
+      clearTimeout(debounce);
+      debounce = window.setTimeout(
+        () => commit({ ...filters, q: input.value.trim() }, 'replace'),
+        SEARCH_DEBOUNCE_MS,
+      );
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      commit({ ...filters, q: input.value.trim() }, 'replace');
+    });
+    inputClear.addEventListener('click', () => {
+      input.focus();
+      clearSearch();
+    });
+    chipGroup.addEventListener('click', (event) => {
+      const chip = (event.target as Element).closest<HTMLButtonElement>('.chip');
+      if (chip) pickCategory(chip.dataset.slug ?? '');
+    });
+    emptyClear.addEventListener('click', clearAll);
+    window.addEventListener('popstate', showUrlState);
+
+    history.replaceState(null, '', hrefFor(filters));
+    showUrlState();
     void refreshPosts();
-    document.addEventListener('astro:after-swap', applyFilters);
   </script>
 </Base>

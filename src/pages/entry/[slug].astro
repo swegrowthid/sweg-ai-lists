@@ -24,7 +24,7 @@ const { slug } = Astro.props as { slug: string };
 ---
 <Base title="Post" masthead="AI Skills">
   <div class="posting" id="detail" data-slug={slug}>
-    <p class="muted">loading post…</p>
+    <p class="muted">Loading post…</p>
   </div>
   <script>
     import { mountPostDetail } from '../../lib/postDetail';

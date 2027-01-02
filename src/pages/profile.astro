@@ -3,14 +3,14 @@ import Base from '../layouts/Base.astro';
 ---
 <Base title="Profile">
   <header class="page-head">
-    <p class="eyebrow">your account</p>
+    <p class="eyebrow">Your account</p>
     <h1>Profile</h1>
   </header>
 
-  <p class="muted" id="checking">checking your account…</p>
+  <p class="muted" id="checking">Checking your account…</p>
 
   <p id="guest" hidden>
-    You are not logged in. <a href="/login">log in</a> or <a href="/register">register</a>.
+    You are not logged in. <a href="/login">Log in</a> or <a href="/register">register</a>.
   </p>
 
   <div class="box" id="card" hidden>
@@ -18,25 +18,25 @@ import Base from '../layouts/Base.astro';
       <span class="avatar" id="avatar-initial" aria-hidden="true">?</span>
       <div>
         <strong id="uname"></strong>
-        <p class="small muted">logged in on this browser</p>
+        <p class="small muted">Logged in on this browser</p>
       </div>
     </div>
     <table>
-      <tr><th>username</th><td id="f-username"></td></tr>
-      <tr><th>email</th><td id="f-email">loading…</td></tr>
-      <tr><th>member since</th><td id="f-since">loading…</td></tr>
+      <tr><th>Username</th><td id="f-username"></td></tr>
+      <tr><th>Email</th><td id="f-email">Loading…</td></tr>
+      <tr><th>Member since</th><td id="f-since">Loading…</td></tr>
     </table>
     <p class="small err" id="details-note" hidden></p>
     <div id="links-box">
-      <p class="small muted">linked accounts</p>
+      <p class="small muted">Linked accounts</p>
       <ul id="providers-list"></ul>
       <p class="small" id="providers-note" hidden></p>
       <p class="small" id="unlink-status" hidden></p>
     </div>
     <p class="small">
-      <button type="button" class="linkbutton" id="logout">log out</button>
-      · <a href="/change-password">change password</a>
-      · <a href="/submit">post an entry</a>
+      <button type="button" class="linkbutton" id="logout">Log out</button>
+      · <a href="/change-password">Change password</a>
+      · <a href="/submit">Post an entry</a>
     </p>
   </div>
 
@@ -63,7 +63,7 @@ import Base from '../layouts/Base.astro';
       const note = byId<HTMLParagraphElement>('providers-note');
       list.innerHTML = '';
       if (providers.length === 0) {
-        note.textContent = 'local-only account: no linked login. Password login is enabled.';
+        note.textContent = 'Local-only account: no linked login. Password login is enabled.';
         note.className = 'small muted';
         note.hidden = false;
         return;
@@ -78,7 +78,7 @@ import Base from '../layouts/Base.astro';
         btn.type = 'button';
         btn.className = 'linkbutton';
         btn.dataset.provider = provider;
-        btn.textContent = 'unlink';
+        btn.textContent = 'Unlink';
         btn.addEventListener('click', () => onUnlink(provider, btn));
         item.appendChild(btn);
         list.appendChild(item);
@@ -94,7 +94,7 @@ import Base from '../layouts/Base.astro';
         // The session may be fine; the API just did not answer. Keep it and
         // say so instead of logging out or redirecting.
         const checking = byId<HTMLParagraphElement>('checking');
-        checking.textContent = 'could not reach the API - reload to try again.';
+        checking.textContent = 'Could not reach the API - reload to try again.';
         checking.className = 'small err';
         return;
       }
@@ -176,7 +176,7 @@ import Base from '../layouts/Base.astro';
         byId('f-email').textContent = '-';
         byId('f-since').textContent = '-';
         const note = byId<HTMLParagraphElement>('details-note');
-        note.textContent = 'could not load account details from the API - showing what the token holds.';
+        note.textContent = 'Could not load account details from the API - showing what the token holds.';
         note.hidden = false;
       }
     }

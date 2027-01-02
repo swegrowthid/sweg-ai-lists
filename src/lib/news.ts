@@ -21,9 +21,9 @@ export const NEWS_GROUPS = [
 
 export type NewsGroupValue = (typeof NEWS_GROUPS)[number]['value'];
 
-/** Display label for a group slug; unknown or absent groups render "news". */
+/** Display label for a group slug; unknown or absent groups render "News". */
 export function newsGroupLabel(group: string | undefined): string {
-  return NEWS_GROUPS.find((g) => g.value === group)?.label ?? 'news';
+  return NEWS_GROUPS.find((g) => g.value === group)?.label ?? 'News';
 }
 
 /** The query state /news carries in its URL: search text, lens group, source
@@ -94,6 +94,47 @@ export function newsGroupCounts(sources: ApiNewsSource[]): Record<string, number
   return counts;
 }
 
+/** The sources one lens offers; every source when no lens is active. */
+export function newsSourcesIn(sources: ApiNewsSource[], group: string): ApiNewsSource[] {
+  return group ? sources.filter((source) => source.group === group) : sources;
+}
+
+/** Switch lens without building an empty pair: the API answers zero rows when
+ *  the source is outside the group, so such a source is dropped. */
+export function withNewsGroup(next: NewsParams, group: string, sources: ApiNewsSource[]): NewsParams {
+  const fits = !group || newsSourcesIn(sources, group).some((source) => source.name === next.source);
+  return { ...next, group, source: fits ? next.source : '', page: 1 };
+}
+
+/** The API matches sources without letter case; the registry spelling keeps
+ *  counts, options, and pills in step with a hand-written URL. */
+export function withRegistrySource(next: NewsParams, sources: ApiNewsSource[]): NewsParams {
+  const wanted = next.source.trim().toLowerCase();
+  const source = sources.find((item) => item.name.toLowerCase() === wanted)?.name ?? next.source;
+  return { ...next, source };
+}
+
+export type NewsFilterKey = 'q' | 'group' | 'source';
+
+/** The active filters in panel order, each with its pill label. */
+export function activeNewsFilters(next: NewsParams): { key: NewsFilterKey; label: string }[] {
+  const filters: { key: NewsFilterKey; label: string }[] = [];
+  const q = next.q.trim();
+  if (q) filters.push({ key: 'q', label: `Search: "${q}"` });
+  if (next.group) filters.push({ key: 'group', label: `Lens: ${newsGroupLabel(next.group)}` });
+  if (next.source) filters.push({ key: 'source', label: `Source: ${next.source}` });
+  return filters;
+}
+
+/** "Showing 31-60 of 1544 news items" for one page of results. */
+export function newsResultRange(meta: ApiPageMeta, rowCount: number): string {
+  const noun = meta.total === 1 ? 'news item' : 'news items';
+  if (rowCount === 0) return `${rowCount} of ${meta.total} ${noun}`;
+  const start = (meta.page - 1) * meta.per_page + 1;
+  const end = Math.min(meta.page * meta.per_page, meta.total);
+  return `Showing ${start === end ? start : `${start}-${end}`} of ${meta.total} ${noun}`;
+}
+
 /** Pick `count` entries that spread across sources: at most `maxPerSource`
  *  rows from any one source on the first pass, then fill the rest newest-first
  *  so a thin registry never returns fewer than `count` when entries exist.
@@ -134,8 +175,17 @@ export function newsBucket(publishedAt: string, now: Date): NewsBucket {
   return 'Older';
 }
 
-/** One news row in the site's table vocabulary: date, title + summary, lens
- *  link, source link, and a read cue. Group and source cells link back to
+/** Column headers for `newsRowsHtml` rows, shared by /news and the homepage. */
+export const NEWS_HEAD_HTML =
+  '<tr><th scope="col">Article</th><th scope="col" class="col-category">Lens</th>' +
+  '<th scope="col" class="col-author">Source</th><th scope="col" class="col-date">Published</th></tr>';
+
+/** Opens with a no-break space so the cue never wraps away from the last
+ *  title word; the variation selector stops iOS drawing the arrow as emoji. */
+const EXTERNAL_CUE = '<span aria-hidden="true">&nbsp;&#8599;&#xFE0E;</span>';
+
+/** One news row in the site's table vocabulary: title + summary, lens link,
+ *  source link, and date. Group and source cells link back to
  *  /news filtered, so every cell is a working filter. */
 function newsRowHtml(entry: ApiNews, now: Date): string {
   const source = entry.source?.trim() || NEWS_SOURCE;
@@ -144,17 +194,15 @@ function newsRowHtml(entry: ApiNews, now: Date): string {
   const summary =
     entry.summary && entry.summary !== entry.title ? `<span class="entry-summary">${esc(entry.summary)}</span>` : '';
   const groupCell =
-    group && groupLabel !== 'news'
+    group && groupLabel !== 'News'
       ? `<td class="c category-cell"><a href="/news/?group=${esc(group)}">${esc(groupLabel)}</a></td>`
-      : `<td class="c category-cell">news</td>`;
+      : `<td class="c category-cell">News</td>`;
   const sourceCell = `<td class="c author-cell"><a href="/news/?source=${encodeURIComponent(source)}">${esc(source)}</a></td>`;
-  const attrs = ` data-kind="news" data-text="${esc(`${entry.title} ${entry.summary} ${source}`.toLowerCase())}"`;
+  const attrs = ` data-text="${esc(`${entry.title} ${entry.summary} ${source}`.toLowerCase())}"`;
   return (
-    `<tr${attrs}><td class="d">${esc(newsDate(entry, now))}</td>` +
-    `<td class="entry-main"><a class="entry-title" href="${esc(entry.url)}">${esc(entry.title)}</a>` +
-    `<span class="entry-kind">news</span>${summary}</td>` +
-    `${groupCell}${sourceCell}` +
-    `<td class="p"><a class="price news-read" href="${esc(entry.url)}">read ↗</a></td></tr>`
+    `<tr${attrs}><td class="entry-main">` +
+    `<a class="entry-title" href="${esc(entry.url)}">${esc(entry.title)}${EXTERNAL_CUE}</a>${summary}</td>` +
+    `${groupCell}${sourceCell}<td class="d">${esc(newsDate(entry, now))}</td></tr>`
   );
 }
 
@@ -171,7 +219,7 @@ export function newsRowsHtml(entries: ApiNews[], options: { grouped?: boolean; n
       const bucket = newsBucket(entry.published_at, now);
       if (bucket !== lastBucket) {
         lastBucket = bucket;
-        html += `<tr class="news-day-head"><th colspan="5">${bucket}</th></tr>`;
+        html += `<tr class="news-day-head"><th colspan="4">${bucket}</th></tr>`;
       }
     }
     html += newsRowHtml(entry, now);
@@ -205,8 +253,8 @@ export function newsPagerHtml(next: NewsParams, meta: ApiPageMeta): string {
   const parts: string[] = [];
   parts.push(
     next.page > 1
-      ? `<a href="${href(next.page - 1)}">prev</a>`
-      : `<span class="disabled" aria-disabled="true">prev</span>`,
+      ? `<a href="${href(next.page - 1)}">Prev</a>`
+      : `<span class="disabled" aria-disabled="true">Prev</span>`,
   );
   for (const item of pageItems(next.page, meta.total_pages)) {
     if (item === '...') {
@@ -219,8 +267,8 @@ export function newsPagerHtml(next: NewsParams, meta: ApiPageMeta): string {
   }
   parts.push(
     next.page < meta.total_pages
-      ? `<a href="${href(next.page + 1)}">next</a>`
-      : `<span class="disabled" aria-disabled="true">next</span>`,
+      ? `<a href="${href(next.page + 1)}">Next</a>`
+      : `<span class="disabled" aria-disabled="true">Next</span>`,
   );
   return parts.join('');
 }
