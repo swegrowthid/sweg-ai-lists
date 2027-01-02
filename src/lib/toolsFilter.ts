@@ -73,16 +73,18 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   },
 ];
 
-export type ToolSortValue = '' | 'votes|desc' | 'updated|desc' | 'name|asc' | 'name|desc';
+export type ToolSortValue = 'votes|desc' | 'catalog' | 'updated|desc' | 'name|asc' | 'name|desc';
 
 export interface ToolSortOption {
   readonly value: ToolSortValue;
   readonly label: string;
 }
 
+export const DEFAULT_TOOL_SORT: ToolSortValue = 'votes|desc';
+
 export const TOOL_SORT_OPTIONS: readonly ToolSortOption[] = [
-  { value: '', label: 'Catalog order' },
   { value: 'votes|desc', label: 'Most thumbs' },
+  { value: 'catalog', label: 'Catalog order' },
   { value: 'updated|desc', label: 'Newest updated' },
   { value: 'name|asc', label: 'Name (A-Z)' },
   { value: 'name|desc', label: 'Name (Z-A)' },
@@ -100,7 +102,7 @@ export const DEFAULT_TOOL_PARAMS: ToolParams = {
   q: '',
   group: '',
   indonesian: false,
-  sort: '',
+  sort: DEFAULT_TOOL_SORT,
   page: 1,
 };
 
@@ -126,7 +128,7 @@ export function normalizeToolGroup(raw: string): ToolGroupValue {
 }
 
 export function normalizeToolSort(raw: string): ToolSortValue {
-  return TOOL_SORT_OPTIONS.find((o) => o.value === raw)?.value ?? '';
+  return TOOL_SORT_OPTIONS.find((o) => o.value === raw)?.value ?? DEFAULT_TOOL_SORT;
 }
 
 export function toolGroupMeta(group: ToolGroupValue): ToolGroup {
@@ -136,10 +138,15 @@ export function toolGroupMeta(group: ToolGroupValue): ToolGroup {
 export function readToolParams(search: string): ToolParams {
   const params = new URLSearchParams(search);
   const rawGroup = params.get('group') ?? params.get('category') ?? '';
-  const key = (params.get('sort') ?? '').trim().toLowerCase();
+  const rawSort = (params.get('sort') ?? '').trim().toLowerCase();
   const rawOrder = (params.get('order') ?? '').trim().toLowerCase();
-  const dir = rawOrder || (key === 'votes' || key === 'updated' ? 'desc' : key === 'name' ? 'asc' : '');
-  const sort = key ? normalizeToolSort(`${key}|${dir}`) : '';
+  let sort: ToolSortValue = DEFAULT_TOOL_SORT;
+  if (rawSort === 'catalog') {
+    sort = 'catalog';
+  } else if (rawSort) {
+    const dir = rawOrder || (rawSort === 'votes' || rawSort === 'updated' ? 'desc' : rawSort === 'name' ? 'asc' : '');
+    sort = normalizeToolSort(`${rawSort}|${dir}`);
+  }
   const rawIndonesian = (params.get('indonesian') ?? '').trim().toLowerCase();
   const rawPage = (params.get('page') ?? '').trim();
   const parsedPage = /^\d+$/.test(rawPage) ? Number.parseInt(rawPage, 10) : Number.NaN;
@@ -158,10 +165,14 @@ export function toolHrefFor(next: ToolParams, withPage = false): string {
   if (q) params.set('q', q);
   if (next.group) params.set('group', next.group);
   if (next.indonesian) params.set('indonesian', 'true');
-  const [key = '', dir = ''] = next.sort.split('|');
-  if (key && dir) {
-    params.set('sort', key);
-    params.set('order', dir);
+  if (next.sort === 'catalog') {
+    params.set('sort', 'catalog');
+  } else if (next.sort !== DEFAULT_TOOL_SORT) {
+    const [key = '', dir = ''] = next.sort.split('|');
+    if (key && dir) {
+      params.set('sort', key);
+      params.set('order', dir);
+    }
   }
   if (withPage || next.page > 1) params.set('page', String(next.page));
   const search = params.toString();
@@ -169,7 +180,8 @@ export function toolHrefFor(next: ToolParams, withPage = false): string {
 }
 
 export function toolApiQuery(next: ToolParams): ToolQuery {
-  const [key = '', dir = ''] = next.sort.split('|');
+  const sort = next.sort === 'catalog' ? '' : next.sort;
+  const [key = '', dir = ''] = sort.split('|');
   return {
     q: next.q.trim() || undefined,
     group: next.group || undefined,
@@ -194,7 +206,7 @@ export function activeToolFilters(params: ToolParams): ActiveToolFilter[] {
   if (q) {
     filters.push({ key: 'q', label: `Search: "${q}"` });
   }
-  if (params.sort) {
+  if (params.sort !== DEFAULT_TOOL_SORT) {
     const sort = TOOL_SORT_OPTIONS.find((o) => o.value === params.sort);
     if (sort) filters.push({ key: 'sort', label: `Sort: ${sort.label}` });
   }
