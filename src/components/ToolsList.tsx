@@ -296,7 +296,7 @@ export default function ToolsList({
       setInput('');
       commit({ ...query, q: '', page: 1 }, 'push');
     } else {
-      commit({ ...query, q: input.trim(), sort: '', page: 1 }, 'push');
+      commit({ ...query, q: input.trim(), sort: DEFAULT_TOOL_PARAMS.sort, page: 1 }, 'push');
     }
   }
 
@@ -410,7 +410,7 @@ export default function ToolsList({
             </label>
             <select id="tool-sort" value={query.sort} onChange={(e) => pickSort(e.currentTarget.value)}>
               {TOOL_SORT_OPTIONS.map((o) => (
-                <option key={o.value || 'default'} value={o.value}>
+                <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}

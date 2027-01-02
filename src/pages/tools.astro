@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import ToolsList from '../components/ToolsList';
 import { fetchToolCategories, fetchTools } from '../lib/api';
 import type { ApiPageMeta, ApiTool } from '../lib/api';
-import { TOOL_PAGE_SIZE, toolGroupCounts } from '../lib/toolsFilter';
+import { DEFAULT_TOOL_PARAMS, toolApiQuery, toolGroupCounts } from '../lib/toolsFilter';
 
 /** The build renders page 1 - rows, count line, and pager - so the static page
  *  has content and working links before hydration. The URL stays the query
@@ -14,7 +14,7 @@ let initialCounts: Record<string, number> | null = null;
 let initialIndonesianCount: number | null = null;
 let buildFailed = false;
 try {
-  const page = await fetchTools({ page: 1, perPage: TOOL_PAGE_SIZE });
+  const page = await fetchTools(toolApiQuery(DEFAULT_TOOL_PARAMS));
   tools = page.data;
   meta = page.meta;
 } catch {
