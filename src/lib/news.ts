@@ -295,7 +295,7 @@ export function newsVideoCardHtml(video: ApiNewsVideo, now: Date = new Date()): 
   const title = esc(video.title);
   const meta = esc(`${video.channel} · ${newsDate(video, now)}`);
   return (
-    `<a class="video-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer">` +
+    `<a class="video-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-published-at="${esc(video.published_at)}">` +
     `<img src="${esc(thumb)}" alt="" width="320" height="180" loading="lazy" decoding="async">` +
     `<span class="video-card-body"><span class="video-card-title">${title}</span>` +
     `<span class="video-card-meta">${meta}</span></span></a>`
