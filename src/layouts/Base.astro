@@ -133,6 +133,11 @@ const currentPath = normalizePath(Astro.url.pathname);
           attributeFilter: ['href'],
         });
 
+        // The phone nav scrolls sideways; bring the current page's link into view.
+        var nav = document.getElementById('topnav');
+        var current = nav && nav.querySelector('[aria-current="page"]');
+        if (current) nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+
         var btn = document.getElementById('theme-toggle');
         var meta = document.getElementById('theme-color');
         function paint(t) {

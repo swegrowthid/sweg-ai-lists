@@ -1,7 +1,7 @@
-/** Pure query state, filter definitions, and paging math for `/tools`.
+/** Query state, filter definitions, facet counts, and paging math for `/tools`.
  *  Zero DOM or React access so Astro SSR and the client island share one core. */
 
-import { TOOL_GROUP_VALUE } from './api';
+import { TOOL_GROUP_VALUE, fetchToolCategories, fetchTools } from './api';
 import type { ToolQuery } from './api';
 
 export const TOOL_PAGE_SIZE = 50;
@@ -26,7 +26,7 @@ const ALL_TOOLS_GROUP: ToolGroup = {
   value: '',
   label: 'All',
   hint: '',
-  searchPlaceholder: 'Search name, site, min spend, or features...',
+  searchPlaceholder: 'Search tools by name, website, or feature',
   quickQueries: [],
 };
 
@@ -36,7 +36,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     value: 'provider',
     label: 'Providers',
     hint: 'Providers: labs and routers offering foundation models via API or open weights.',
-    searchPlaceholder: 'Search providers by name, website, or min spend (e.g. $0, pay-as-you-go)...',
+    searchPlaceholder: 'Search providers by name, website, or min spend',
     quickQueries: [
       { label: '$0', q: '$0' },
       { label: 'pay-as-you-go', q: 'pay-as-you-go' },
@@ -48,14 +48,14 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     value: 'coding-agent',
     label: 'Coding Agents',
     hint: 'Coding agents: hand one a task; it plans, edits, tests, and returns a reviewable change.',
-    searchPlaceholder: 'Search coding agents by name or website...',
+    searchPlaceholder: 'Search coding agents by name or website',
     quickQueries: [],
   },
   {
     value: 'ade',
-    label: 'ADE',
-    hint: 'AI Dev Environments: agent-first workspaces that own the editor, runtime, and deploy surface.',
-    searchPlaceholder: 'Search ADEs by name, website, or features (e.g. worktree, open-source)...',
+    label: 'Dev Environments',
+    hint: 'AI dev environments (ADE): agent-first workspaces that own the editor, runtime, and deploy surface.',
+    searchPlaceholder: 'Search dev environments by name, website, or feature',
     quickQueries: [
       { label: 'worktree', q: 'worktree' },
       { label: 'open-source', q: 'open-source' },
@@ -68,7 +68,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     value: 'personal-agent',
     label: 'Personal AI Agents',
     hint: 'Personal AI Agents: assistants for individual tasks and workflows.',
-    searchPlaceholder: 'Search personal AI agents by name or website...',
+    searchPlaceholder: 'Search personal AI agents by name or website',
     quickQueries: [],
   },
 ];
@@ -227,6 +227,33 @@ export function toolGroupCounts(cats: readonly { slug: string; count: number }[]
   }
   by[''] = all;
   return by;
+}
+
+export interface ToolFacetCounts {
+  groups: Record<string, number>;
+  indonesian: number;
+}
+
+/** Each facet count answers "how many rows if I pick this, with the other
+ *  filters kept". `/tools/categories` only knows catalog totals, so a narrowed
+ *  view reads `meta.total` from one-row list requests instead. */
+export async function fetchToolFacetCounts(
+  params: Pick<ToolParams, 'q' | 'group' | 'indonesian'>,
+  signal?: AbortSignal,
+): Promise<ToolFacetCounts> {
+  const q = params.q.trim() || undefined;
+  const total = async (group: ToolGroupValue, indonesian: boolean): Promise<number> =>
+    (await fetchTools({ q, group: group || undefined, indonesian: indonesian || undefined, perPage: 1 }, undefined, signal))
+      .meta.total;
+  const groupCounts = async (): Promise<Record<string, number>> => {
+    if (!q && !params.indonesian) return toolGroupCounts(await fetchToolCategories());
+    const totals = await Promise.all(
+      TOOL_GROUPS.map(async (g) => [g.value, await total(g.value, params.indonesian)] as const),
+    );
+    return Object.fromEntries(totals);
+  };
+  const [groups, indonesian] = await Promise.all([groupCounts(), total(params.group, true)]);
+  return { groups, indonesian };
 }
 
 export function toolResultRange(page: number, perPage: number, rowCount: number, total: number): string {

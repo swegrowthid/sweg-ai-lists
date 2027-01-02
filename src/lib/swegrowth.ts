@@ -186,7 +186,7 @@ export function stripResumeMarker(): void {
 
 export async function mintPkce(): Promise<PkcePair> {
   if (!crypto?.getRandomValues || !crypto?.subtle?.digest) {
-    throw new SwegrowthError('incomplete', 'this browser cannot run swegrowth.id sign-in.');
+    throw new SwegrowthError('incomplete', 'This browser cannot run swegrowth.id sign-in.');
   }
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -261,7 +261,7 @@ export async function startSwegrowthSignIn(next: NextCandidate): Promise<void> {
   try {
     writePending({ verifier: pkce.verifier, next, at: Date.now() });
   } catch {
-    throw new SwegrowthError('incomplete', 'this browser cannot keep the sign-in state.');
+    throw new SwegrowthError('incomplete', 'This browser cannot keep the sign-in state.');
   }
   location.assign(buildAuthorizeUrl(pkce, location));
 }
@@ -276,10 +276,10 @@ export async function exchangePkce(code: AuthCode, verifier: string): Promise<Su
       signal: AbortSignal.timeout(8000),
     });
   } catch {
-    throw new SwegrowthError('exchange', 'could not reach swegrowth.id. try again.');
+    throw new SwegrowthError('exchange', 'Could not reach swegrowth.id. Try again.');
   }
   if (!res.ok) {
-    throw new SwegrowthError('exchange', 'swegrowth.id did not accept this sign-in. try again.');
+    throw new SwegrowthError('exchange', 'swegrowth.id did not accept this sign-in. Try again.');
   }
   let session: SupabaseTokenResponse;
   try {
@@ -310,7 +310,7 @@ export function discardSupabaseSession(accessToken: string): void {
 export async function finishSwegrowthSignIn(code: AuthCode): Promise<{ next: NextCandidate }> {
   const pending = consumePending();
   if (!pending) {
-    throw new SwegrowthError('incomplete', 'this sign-in link is incomplete or was already used.');
+    throw new SwegrowthError('incomplete', 'This sign-in link is incomplete or was already used.');
   }
   const next = pending.next || '/';
   try {
@@ -326,6 +326,6 @@ export async function finishSwegrowthSignIn(code: AuthCode): Promise<{ next: Nex
     if (error instanceof ApiError) {
       throw new SwegrowthError('exchange', error.message, next);
     }
-    throw new SwegrowthError('exchange', 'could not finish the swegrowth.id sign-in.', next);
+    throw new SwegrowthError('exchange', 'Could not finish the swegrowth.id sign-in.', next);
   }
 }

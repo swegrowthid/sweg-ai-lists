@@ -35,7 +35,6 @@ function renderPost(post: ApiPost): DocumentFragment {
   if (summary !== post.title) frag.append(el('p', 'detail-summary', summary));
 
   const attrs = el('div', 'attrs');
-  attrs.append(el('span', 'kind', 'post'));
   for (const cat of post.categories) {
     const span = el('span');
     const link = el('a', undefined, CATEGORY_NAME[cat.slug] ?? cat.name);
@@ -51,7 +50,7 @@ function renderPost(post: ApiPost): DocumentFragment {
     : updated.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   // One byline: the author's name when the API sent one, then the date.
   const author = post.author_username?.trim();
-  frag.append(note(author ? `by ${author} · updated ${date}` : `updated ${date}`, 'small'));
+  frag.append(note(author ? `By ${author} · updated ${date}` : `Updated ${date}`, 'small'));
 
   const actions = el('div', 'detail-actions');
   const share = el('button', 'copy-button', 'Copy post link');
@@ -84,7 +83,7 @@ function renderError(root: HTMLElement, error: unknown): void {
     error instanceof ApiError && error.status === 404
       ? note('This post does not exist (or was deleted).')
       : note('Could not load this post from the API - try again later.'),
-    note('back to the ', 'small'),
+    note('Back to the ', 'small'),
   );
   const back = root.lastElementChild as HTMLParagraphElement;
   const a = el('a', undefined, 'list');
@@ -94,7 +93,7 @@ function renderError(root: HTMLElement, error: unknown): void {
 
 async function deleteFlow(slug: string, line: HTMLElement): Promise<void> {
   if (!confirm('Delete this post? This cannot be undone.')) return;
-  line.textContent = 'deleting…';
+  line.textContent = 'Deleting…';
   try {
     // A dead access token gets one silent refresh before the call; a throw
     // here means the API was unreachable, which the catch below reports.
@@ -126,7 +125,7 @@ async function deleteFlow(slug: string, line: HTMLElement): Promise<void> {
  *  placeholder the page shipped. Shows a delete action when the logged-in
  *  account owns the post. */
 export async function mountPostDetail(root: HTMLElement, slug: string): Promise<void> {
-  root.replaceChildren(note('loading post…'));
+  root.replaceChildren(note('Loading post…'));
   let post: ApiPost;
   try {
     post = await fetchPost(slug);
@@ -141,7 +140,7 @@ export async function mountPostDetail(root: HTMLElement, slug: string): Promise<
   // The edit page redirects back here with ?saved=1 - the same fixed-string
   // flash convention as /login's ?changed=1. The param value is never rendered.
   if (new URLSearchParams(location.search).get('saved') === '1') {
-    root.prepend(note('post updated - your changes are live.', 'small ok'));
+    root.prepend(note('Post updated - your changes are live.', 'small ok'));
   }
 
   const hadTokens = !!storedPair();

@@ -2,7 +2,15 @@
 import Base from '../layouts/Base.astro';
 import { fetchNewsPage, fetchNewsSources } from '../lib/api';
 import type { ApiNewsPage, ApiNewsSource } from '../lib/api';
-import { NEWS_GROUPS, NEWS_PAGE_SIZE, newsGroupCounts, newsPagerHtml, newsRowsHtml } from '../lib/news';
+import {
+  NEWS_GROUPS,
+  NEWS_HEAD_HTML,
+  NEWS_PAGE_SIZE,
+  newsGroupCounts,
+  newsPagerHtml,
+  newsResultRange,
+  newsRowsHtml,
+} from '../lib/news';
 import type { NewsParams } from '../lib/news';
 
 /** The canonical unfiltered state. The build always renders it: a static page
@@ -33,64 +41,80 @@ const showEmpty = !!page && page.data.length === 0;
 
 <Base title="AI News Digest">
   <header class="page-head">
-    <p class="eyebrow">daily AI news</p>
+    <p class="eyebrow">Daily AI news</p>
     <h1>AI News Digest</h1>
     <p class="lede">
-      Browse the latest AI news, synced every day from the feeds we follow. Search by title, summary, or source; narrow by lens or pick one source. Titles link to the original posts.
+      The latest AI news, synced every day from the feeds we follow. Titles open the original posts.
     </p>
   </header>
 
-  <form class="searchbar tools-searchbar news-searchbar" id="news-searchbar" role="search" method="get" action="/news/">
-    <div class="field search-field">
-      <label class="inline" for="news-q">Search</label>
-      <input id="news-q" name="q" type="search" placeholder="title, summary, or source" />
-    </div>
-    <div class="field group-field">
-      <span class="control-label">Lens</span>
-      <div class="chips" role="group" aria-label="Filter news by lens">
-        <button type="button" class="chip" data-group="" data-label="all" aria-pressed="true">
-          all{sourceTotal ? ` ${sourceTotal}` : ''}
-        </button>
-        {
-          NEWS_GROUPS.map((group) => (
-            <button type="button" class="chip" data-group={group.value} data-label={group.label} aria-pressed="false">
-              {group.label}
-              {groupCounts[group.value] ? ` ${groupCounts[group.value]}` : ''}
-            </button>
-          ))
-        }
+  <form class="filter-panel" id="news-searchbar" role="search" method="get" action="/news/">
+    <div class="filter-top">
+      <div class="filter-search">
+        <label class="sr-only" for="news-q">Search AI news</label>
+        <svg class="filter-search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+          <circle cx="8.7" cy="8.7" r="5.8" stroke="currentColor" stroke-width="1.7"></circle>
+          <path d="m13 13 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+        </svg>
+        <input id="news-q" name="q" type="search" placeholder="Search title, summary, or source" />
+        <button type="button" class="filter-search-clear" id="news-q-clear" aria-label="Clear search" hidden>×</button>
+      </div>
+      <div class="filter-select">
+        <label class="control-label" for="news-source">Source</label>
+        <select id="news-source" name="source">
+          <option value="">All sources</option>
+          {
+            sources.map((source) => (
+              <option value={source.name} data-group={source.group} data-count={source.count}>
+                {source.name} ({source.count})
+              </option>
+            ))
+          }
+        </select>
       </div>
     </div>
-    <div class="field source-field">
-      <label class="inline" for="news-source">Source</label>
-      <select id="news-source" name="source">
-        <option value="">all sources</option>
-        {sources.map((source) => <option value={source.name}>{source.name} ({source.count})</option>)}
-      </select>
+    <div class="filter-facets">
+      <div class="facet facet-wide">
+        <span class="control-label">Lens</span>
+        <div class="chips" role="group" aria-label="Filter news by lens">
+          <button type="button" class="chip" data-group="" aria-pressed="true">
+            All{sources.length > 0 && <span class="chip-count">{sourceTotal}</span>}
+          </button>
+          {
+            NEWS_GROUPS.map((group) => (
+              <button type="button" class="chip" data-group={group.value} aria-pressed="false">
+                {group.label}
+                {sources.length > 0 && <span class="chip-count">{groupCounts[group.value] ?? 0}</span>}
+              </button>
+            ))
+          }
+        </div>
+      </div>
     </div>
   </form>
 
-  <div class="tools-list-meta">
-    <p class="small news-count" id="news-count">
-      {page ? `${page.data.length} of ${page.meta.total} ${page.meta.total === 1 ? 'news item' : 'news items'}` : 'loading news...'}
+  <div class="list-meta" id="news-meta">
+    <p class="list-count" id="news-count" aria-live="polite" tabindex="-1">
+      {page ? newsResultRange(page.meta, page.data.length) : 'Loading news...'}
     </p>
   </div>
 
   <div class="notice" id="news-notice" role="status" hidden={!buildFailed}>
-    <p id="news-notice-text">{buildFailed ? 'the news list is unavailable at build time. loading live news...' : ''}</p>
-    <button type="button" class="category-toggle" id="news-retry">try again</button>
+    <p id="news-notice-text">{buildFailed ? 'The news list is unavailable at build time. Loading live news...' : ''}</p>
+    <button type="button" class="category-toggle" id="news-retry">Try again</button>
   </div>
 
   <div id="news-results">
-    <table class="rows news-rows" id="news-table" aria-busy="false" hidden={!hasRows}>
+    <table class="rows" id="news-table" aria-busy="false" hidden={!hasRows}>
+      <thead set:html={NEWS_HEAD_HTML}></thead>
       <tbody id="news-tbody" set:html={newsRowsHtml(page?.data ?? [], { grouped: true })}></tbody>
     </table>
     <div class="empty-state" id="news-empty" hidden={!showEmpty}>
       <p id="news-empty-text">
         {page && page.meta.total > 0 ? 'No rows on this page.' : 'No news yet. Check back soon.'}
       </p>
-      <button type="button" class="category-toggle" id="news-clear-filters" hidden>clear filters</button>
-      <button type="button" class="category-toggle" id="news-page-1" hidden>back to page 1</button>
+      <button type="button" class="category-toggle" id="news-clear-filters" hidden>Clear filters</button>
+      <button type="button" class="category-toggle" id="news-page-1" hidden>Back to page 1</button>
     </div>
     <nav class="pager" id="news-pager" aria-label="News pages" set:html={page ? newsPagerHtml(canonical, page.meta) : ''}></nav>
   </div>
@@ -98,34 +122,42 @@ const showEmpty = !!page && page.data.length === 0;
   <script>
     import { fetchNewsPage, fetchNewsSources } from '../lib/api';
     import type { ApiNewsPage, ApiNewsSource } from '../lib/api';
+    import { revealPressedChip } from '../lib/chips';
     import {
+      activeNewsFilters,
       isNewsHref,
       newsApiQuery,
-      newsGroupCounts,
+      newsGroupLabel,
       newsHrefFor,
       newsPagerHtml,
+      newsResultRange,
       newsRowsHtml,
+      newsSourcesIn,
       readNewsParams,
+      withNewsGroup,
+      withRegistrySource,
     } from '../lib/news';
-    import type { NewsParams } from '../lib/news';
+    import type { NewsFilterKey, NewsParams } from '../lib/news';
 
     // Every id below is rendered unconditionally by this page, so the lookups
     // cannot miss; the optional controls keep their null guards.
     const tbody = document.getElementById('news-tbody')!;
     const table = document.getElementById('news-table')!;
+    const metaEl = document.getElementById('news-meta')!;
     const countEl = document.getElementById('news-count')!;
     const pagerEl = document.getElementById('news-pager')!;
     const emptyEl = document.getElementById('news-empty')!;
     const emptyText = document.getElementById('news-empty-text')!;
     const resultsEl = document.getElementById('news-results')!;
     const input = document.getElementById('news-q') as HTMLInputElement;
+    const inputClear = document.getElementById('news-q-clear')!;
     const sourceSelect = document.getElementById('news-source') as HTMLSelectElement;
     const clearBtn = document.getElementById('news-clear-filters');
     const page1Btn = document.getElementById('news-page-1');
     const noticeEl = document.getElementById('news-notice');
     const noticeText = document.getElementById('news-notice-text');
     const retryBtn = document.getElementById('news-retry');
-    const searchForm = document.getElementById('news-searchbar');
+    const searchForm = document.getElementById('news-searchbar')!;
     const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('#news-searchbar .chip[data-group]'));
 
     // The build snapshot is the degraded fallback: a failed live fetch puts
@@ -139,67 +171,172 @@ const showEmpty = !!page && page.data.length === 0;
     };
 
     let state = readNewsParams(location.search);
+    let sources: ApiNewsSource[] = Array.from(sourceSelect.options)
+      .filter((option) => option.value)
+      .map((option) => ({
+        name: option.value,
+        group: option.dataset.group ?? '',
+        count: Number(option.dataset.count),
+      }));
     let attempted = false;
     let controller: AbortController | null = null;
+    let countsController: AbortController | null = null;
+    let countsKey = '';
+    let chipTotals: number[] | null = null;
+    let sourcesSettled = false;
     let debounceTimer = 0;
 
     function sameParams(a: NewsParams, b: NewsParams): boolean {
       return a.q === b.q && a.group === b.group && a.source === b.source && a.page === b.page;
     }
 
-    function syncControls(next: NewsParams) {
-      input.value = next.q;
+    function sourceOption(value: string, label: string) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      return option;
+    }
+
+    function renderSourceOptions(next: NewsParams) {
+      const offered = newsSourcesIn(sources, next.group);
+      const options = [sourceOption('', 'All sources')];
+      // A hand-written URL can pair a source with the wrong lens. Listing it
+      // keeps the select honest about the filter the request really carries.
+      if (next.source && !offered.some((source) => source.name === next.source)) {
+        options.push(sourceOption(next.source, sources.length > 0 ? `${next.source} (0)` : next.source));
+      }
+      for (const source of offered) {
+        options.push(sourceOption(source.name, next.q.trim() ? source.name : `${source.name} (${source.count})`));
+      }
+      sourceSelect.replaceChildren(...options);
       sourceSelect.value = next.source;
+    }
+
+    function renderPills(next: NewsParams) {
+      const filters = activeNewsFilters(next);
+      const buttons = filters.map(({ key, label }) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'filter-pill';
+        pill.setAttribute('aria-label', `Remove ${label}`);
+        const text = document.createElement('span');
+        text.textContent = label;
+        const mark = document.createElement('span');
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = '×';
+        pill.append(text, mark);
+        pill.addEventListener('click', () => removeFilter(key));
+        return pill;
+      });
+      if (filters.length > 0) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'linkbutton filter-clear';
+        clear.textContent = 'Clear all';
+        clear.addEventListener('click', clearFilters);
+        buttons.push(clear);
+      }
+      // The count stays attached: moving a live region drops its focus and can
+      // swallow the announcement.
+      while (countEl.nextSibling) countEl.nextSibling.remove();
+      metaEl.append(...buttons);
+    }
+
+    function syncControls(next: NewsParams, text = next.q) {
+      if (input.value !== text) input.value = text;
+      inputClear.hidden = !input.value;
       for (const chip of chips) {
         chip.setAttribute('aria-pressed', String((chip.dataset.group ?? '') === next.group));
       }
+      renderSourceOptions(next);
+      renderPills(next);
+      revealPressedChip(chips[0]?.parentElement ?? null);
+      void refreshChipCounts();
     }
 
-    function renderSources(list: ApiNewsSource[]) {
-      const counts = newsGroupCounts(list);
-      const total = list.reduce((sum, source) => sum + source.count, 0);
-      for (const chip of chips) {
+    /** Rows a click on this lens would show: search text kept, source kept
+     *  only when the lens offers it. */
+    async function lensTotal(group: string, signal: AbortSignal): Promise<number> {
+      const next = withNewsGroup(state, group, sources);
+      if (next.q.trim()) {
+        return (await fetchNewsPage({ ...newsApiQuery(next), perPage: 1 }, undefined, signal)).meta.total;
+      }
+      return newsSourcesIn(sources, group)
+        .filter((source) => !next.source || source.name === next.source)
+        .reduce((sum, source) => sum + source.count, 0);
+    }
+
+    function paintChipCounts(totals: number[] | null) {
+      chips.forEach((chip, index) => {
+        const total = totals?.[index];
+        chip.querySelector('.chip-count')?.remove();
+        if (total !== undefined) {
+          const badge = document.createElement('span');
+          badge.className = 'chip-count';
+          badge.textContent = String(total);
+          chip.append(badge);
+        }
         const group = chip.dataset.group ?? '';
-        const label = chip.dataset.label ?? (group || 'all');
-        const count = group ? (counts[group] ?? 0) : total;
-        chip.textContent = count ? `${label} ${count}` : label;
+        chip.disabled = total === 0 && group !== '' && group !== state.group;
+      });
+    }
+
+    // Lens and page do not change any total, so only new text, a new source, or
+    // a new source list asks the API again.
+    async function refreshChipCounts() {
+      if (!sourcesSettled || sources.length === 0) return;
+      const key = JSON.stringify([state.q.trim(), state.source]);
+      if (key === countsKey) {
+        paintChipCounts(chipTotals);
+        return;
       }
-      const keep = state.source;
-      sourceSelect.textContent = '';
-      const all = document.createElement('option');
-      all.value = '';
-      all.textContent = 'all sources';
-      sourceSelect.appendChild(all);
-      for (const source of list) {
-        const option = document.createElement('option');
-        option.value = source.name;
-        option.textContent = `${source.name} (${source.count})`;
-        sourceSelect.appendChild(option);
+      countsKey = key;
+      countsController?.abort();
+      const ctrl = new AbortController();
+      countsController = ctrl;
+      try {
+        chipTotals = await Promise.all(chips.map((chip) => lensTotal(chip.dataset.group ?? '', ctrl.signal)));
+      } catch {
+        if (ctrl.signal.aborted) return;
+        // A stale count would describe other filters, so show none.
+        chipTotals = null;
+        countsKey = '';
       }
-      sourceSelect.value = keep;
-      if (sourceSelect.value !== keep) sourceSelect.value = '';
+      if (!ctrl.signal.aborted) paintChipCounts(chipTotals);
     }
 
     async function refreshSources() {
       try {
-        renderSources(await fetchNewsSources());
+        sources = await fetchNewsSources();
+        countsKey = '';
+        state = withRegistrySource(state, sources);
       } catch {
         // Options and counts are decoration; the SSR list stays.
       }
+      sourcesSettled = true;
+      syncControls(state, input.value);
+    }
+
+    function emptyMessage(next: NewsParams): string {
+      if (activeNewsFilters(next).length === 0) return 'No news yet. Check back soon.';
+      const source = sources.find((item) => item.name === next.source);
+      if (source && next.group && source.group !== next.group) {
+        return `${source.name} is not a ${newsGroupLabel(next.group)} source. Remove the lens or the source to see news.`;
+      }
+      return 'No news match those filters.';
     }
 
     function render(result: ApiNewsPage, next: NewsParams) {
       const rows = result.data;
       tbody.innerHTML = newsRowsHtml(rows, { grouped: true });
       table.hidden = rows.length === 0;
-      const note = [next.q.trim() && `"${next.q.trim()}"`, next.group, next.source].filter(Boolean).join(' ');
-      countEl.textContent = `${rows.length} of ${result.meta.total} ${result.meta.total === 1 ? 'news item' : 'news items'}${note ? ` matching ${note}` : ''}`;
+      countEl.textContent = newsResultRange(result.meta, rows.length);
       pagerEl.innerHTML = newsPagerHtml(next, result.meta);
       if (rows.length === 0) {
         emptyEl.hidden = false;
         if (result.meta.total === 0) {
-          emptyText.textContent = note ? 'No news match those filters.' : 'No news yet. Check back soon.';
-          if (clearBtn) clearBtn.hidden = !note;
+          emptyText.textContent = emptyMessage(next);
+          if (clearBtn) clearBtn.hidden = activeNewsFilters(next).length === 0;
           if (page1Btn) page1Btn.hidden = true;
         } else {
           emptyText.textContent = 'No rows on this page.';
@@ -220,9 +357,9 @@ const showEmpty = !!page && page.data.length === 0;
       noticeEl.hidden = false;
       noticeText.textContent = attempted
         ? fallback.rows.trim()
-          ? 'the live news list is unavailable - showing the first page from the last build. search, filters, and paging need the live list.'
-          : 'the live news list is unavailable.'
-        : 'the news list is unavailable at build time. loading live news...';
+          ? 'The live news list is unavailable - showing the first page from the last build. Search, filters, and paging need the live list.'
+          : 'The live news list is unavailable.'
+        : 'The news list is unavailable at build time. Loading live news...';
     }
 
     async function load(next: NewsParams) {
@@ -232,7 +369,7 @@ const showEmpty = !!page && page.data.length === 0;
       table.setAttribute('aria-busy', 'true');
       if (tbody.children.length === 0) {
         emptyEl.hidden = false;
-        emptyText.textContent = 'loading news...';
+        emptyText.textContent = 'Loading news...';
         if (clearBtn) clearBtn.hidden = true;
         if (page1Btn) page1Btn.hidden = true;
       }
@@ -256,43 +393,75 @@ const showEmpty = !!page && page.data.length === 0;
       }
     }
 
-    function go(next: NewsParams, mode: 'push' | 'replace' | 'none') {
-      if (mode !== 'none' && sameParams(next, state)) {
+    function go(next: NewsParams, mode: 'push' | 'replace') {
+      window.clearTimeout(debounceTimer);
+      if (sameParams(next, state)) {
         syncControls(next);
         return;
       }
       state = next;
       if (mode === 'push') history.pushState(null, '', newsHrefFor(next));
-      else if (mode === 'replace') history.replaceState(null, '', newsHrefFor(next));
+      else history.replaceState(null, '', newsHrefFor(next));
       syncControls(next);
       void load(next);
     }
 
+    // Carries text still waiting on the debounce, so a fast click on another
+    // control does not throw it away.
+    function current(): NewsParams {
+      return { ...state, q: input.value };
+    }
+
+    // The pressed control is rebuilt or hidden; without this, keyboard focus
+    // falls back to the top of the document.
+    function focusCount() {
+      countEl.focus({ preventScroll: true });
+    }
+
+    function removeFilter(key: NewsFilterKey) {
+      go({ ...current(), [key]: '', page: 1 }, 'push');
+      focusCount();
+    }
+
+    function clearFilters() {
+      go({ q: '', group: '', source: '', page: 1 }, 'push');
+      focusCount();
+    }
+
     input.addEventListener('input', () => {
+      inputClear.hidden = !input.value;
       window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(() => {
-        go({ ...state, q: input.value, page: 1 }, 'replace');
+        go({ ...current(), page: 1 }, 'replace');
       }, 250);
+    });
+
+    inputClear.addEventListener('click', () => {
+      go({ ...state, q: '', page: 1 }, 'replace');
+      input.focus();
     });
 
     for (const chip of chips) {
       chip.addEventListener('click', () => {
         const group = chip.dataset.group ?? '';
-        go({ ...state, group: state.group === group ? '' : group, page: 1 }, 'push');
+        go(withNewsGroup(current(), state.group === group ? '' : group, sources), 'push');
       });
     }
 
     sourceSelect.addEventListener('change', () => {
-      go({ ...state, source: sourceSelect.value, page: 1 }, 'push');
+      go({ ...current(), source: sourceSelect.value, page: 1 }, 'push');
     });
 
-    searchForm?.addEventListener('submit', (event) => {
+    searchForm.addEventListener('submit', (event) => {
       event.preventDefault();
-      go({ ...state, q: input.value, page: 1 }, 'replace');
+      go({ ...current(), page: 1 }, 'replace');
     });
 
-    clearBtn?.addEventListener('click', () => go({ q: '', group: '', source: '', page: 1 }, 'push'));
-    page1Btn?.addEventListener('click', () => go({ ...state, page: 1 }, 'push'));
+    clearBtn?.addEventListener('click', clearFilters);
+    page1Btn?.addEventListener('click', () => {
+      go({ ...current(), page: 1 }, 'push');
+      focusCount();
+    });
     retryBtn?.addEventListener('click', () => {
       void load(state);
       void refreshSources();
@@ -310,14 +479,18 @@ const showEmpty = !!page && page.data.length === 0;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       go(readNewsParams(new URL(href, location.origin).search), 'push');
+      focusCount();
+      if (pagerEl.contains(anchor)) searchForm.scrollIntoView({ block: 'start' });
     });
 
     window.addEventListener('popstate', () => {
-      state = readNewsParams(location.search);
+      window.clearTimeout(debounceTimer);
+      state = withRegistrySource(readNewsParams(location.search), sources);
       syncControls(state);
       void load(state);
     });
 
+    state = withRegistrySource(state, sources);
     history.replaceState(null, '', newsHrefFor(state));
     syncControls(state);
     void load(state);

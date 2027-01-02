@@ -4,28 +4,28 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
 ---
 <Base title="Create an account">
   <div class="auth">
-    <p class="eyebrow">join the community</p>
+    <p class="eyebrow">Join the community</p>
     <h1>Create an account</h1>
     <p>Create a free account to post under your name.</p>
     <div class="box">
       <SwegrowthSignIn />
       <form class="form" id="register-form">
         <div class="row">
-          <label for="username">username</label>
+          <label for="username">Username</label>
           <input type="text" id="username" name="username" autocomplete="username" minlength="3" required />
-          <p class="small">at least 3 characters.</p>
+          <p class="small">At least 3 characters.</p>
         </div>
         <div class="row">
-          <label for="email">email</label>
+          <label for="email">Email</label>
           <input type="email" id="email" name="email" autocomplete="email" required />
         </div>
         <div class="row">
-          <label for="password">password</label>
+          <label for="password">Password</label>
           <input type="password" id="password" name="password" autocomplete="new-password" maxlength="72" required />
-          <p class="small">up to 72 characters.</p>
+          <p class="small">Up to 72 characters.</p>
         </div>
         <div class="actions">
-          <button type="submit">sign up</button>
+          <button type="submit">Sign up</button>
         </div>
         <p class="small" id="status" hidden></p>
       </form>
@@ -60,7 +60,7 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      setStatus('registering…', 'small');
+      setStatus('Registering…', 'small');
       const button = form.querySelector('button') as HTMLButtonElement;
       button.disabled = true;
       try {

@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import SearchHero from '../components/SearchHero.astro';
 import { fetchNewsPage, fetchTools } from '../lib/api';
 import type { ApiNews, ApiTool } from '../lib/api';
-import { newsRowsHtml, pickDiverseNews } from '../lib/news';
+import { NEWS_HEAD_HTML, newsRowsHtml, pickDiverseNews } from '../lib/news';
 import { popularToolsRowsHtml } from '../lib/tools';
 
 const homeItemLimit = 4;
@@ -39,7 +39,16 @@ const diverseNews = pickDiverseNews(apiNews, homeItemLimit, 1);
         To thumb up, go to <a href="/tools/?sort=votes&amp;order=desc">All AI Tools</a>
       </p>
     </div>
-    <table class="rows popular-tools" id="popular-tools-rows">
+    <table class="rows" id="popular-tools-rows" hidden={popularTools.length === 0}>
+      <thead>
+        <tr>
+          <th scope="col">Tool</th>
+          <th scope="col" class="col-category">Type</th>
+          <th scope="col" class="col-author">Status</th>
+          <th scope="col" class="col-date">Updated</th>
+          <th scope="col" class="col-votes">Thumbs</th>
+        </tr>
+      </thead>
       <tbody set:html={popularToolsRowsHtml(popularTools)}></tbody>
     </table>
     <p class="empty-state" id="popular-tools-empty" hidden={popularTools.length > 0}>No AI tools yet.</p>
@@ -50,7 +59,8 @@ const diverseNews = pickDiverseNews(apiNews, homeItemLimit, 1);
       <h2 id="news-heading">Recent AI News</h2>
       <a href="/news">View all news →</a>
     </div>
-    <table class="rows news-rows" id="home-news-table" hidden={diverseNews.length === 0}>
+    <table class="rows" id="home-news-table" hidden={diverseNews.length === 0}>
+      <thead set:html={NEWS_HEAD_HTML}></thead>
       <tbody id="home-news-tbody" set:html={newsRowsHtml(diverseNews)}></tbody>
     </table>
     <p class="empty-state" id="news-empty" hidden={diverseNews.length > 0}>No AI news yet.</p>
@@ -68,9 +78,11 @@ const diverseNews = pickDiverseNews(apiNews, homeItemLimit, 1);
       } catch {
         return; // Keep the build snapshot.
       }
-      const tbody = document.querySelector<HTMLTableSectionElement>('#popular-tools-rows tbody');
-      if (!tbody) return;
+      const table = document.getElementById('popular-tools-rows');
+      const tbody = table?.querySelector('tbody');
+      if (!table || !tbody) return;
       tbody.innerHTML = popularToolsRowsHtml(tools);
+      table.hidden = tools.length === 0;
       const empty = document.getElementById('popular-tools-empty');
       if (empty) empty.hidden = tools.length > 0;
     }

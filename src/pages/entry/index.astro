@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 ---
 <Base title="Post" masthead="AI Skills">
   <div class="posting" id="detail">
-    <p class="muted">loading post…</p>
+    <p class="muted">Loading post…</p>
   </div>
   <script>
     import { mountPostDetail } from '../../lib/postDetail';
@@ -18,7 +18,7 @@ import Base from '../../layouts/Base.astro';
       root.textContent = '';
       const p = document.createElement('p');
       p.className = 'muted';
-      p.textContent = 'no post selected - ';
+      p.textContent = 'No post selected - ';
       const a = document.createElement('a');
       a.href = '/';
       a.textContent = 'browse the list';

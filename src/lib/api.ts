@@ -260,7 +260,7 @@ export interface UpdatePostInput {
   value: string;
 }
 
-/** A row shaped for EntryRows.astro: `{ url, title, summary, category, author, display, date, attrs? }`. */
+/** A row shaped for EntryRows.astro: `{ url, title, summary, category, author, date, attrs }`. */
 export interface ApiRow {
   url: string;
   title: string;
@@ -271,7 +271,6 @@ export interface ApiRow {
   /** Overrides the default `/s/<category>` link - news points at `/news`. */
   categoryHref?: string;
   author: string;
-  display: string;
   date: string;
   attrs: Record<string, string>;
 }
@@ -666,7 +665,10 @@ const SUMMARY_MAX = 140;
 export function postSummary(post: ApiPost): string {
   const text = markdownToPlainText(post.items?.[0]?.value ?? '');
   if (!text) return post.title;
-  return text.length > SUMMARY_MAX ? text.slice(0, SUMMARY_MAX).trimEnd() : text;
+  if (text.length <= SUMMARY_MAX) return text;
+  const cut = text.slice(0, SUMMARY_MAX + 1);
+  const wordEnd = cut.lastIndexOf(' ');
+  return `${cut.slice(0, wordEnd > 0 ? wordEnd : SUMMARY_MAX)}…`;
 }
 
 /** "Sep 26" - the same format every list row uses. */
@@ -680,9 +682,7 @@ export function postDate(post: ApiPost): string {
  *  "uncategorized" rather than as an empty `/s/` link. */
 const UNCATEGORIZED = 'uncategorized';
 
-/** An API post as an EntryRows row. API rows are `display: 'post'` and carry
- *  `data-kind: post`, so the search page's kind filter can select them. The
- *  category cell follows the site rule (curated name, else the API's own name,
+/** An API post as an EntryRows row. The category cell follows the site rule (curated name, else the API's own name,
  *  else the slug) so the label cannot drift from the /s/ page heading. The
  *  author cell prefers the username; a response without one degrades to the
  *  short author id rather than to a blank cell. */
@@ -696,10 +696,8 @@ export function postToRow(post: ApiPost): ApiRow {
     category,
     categoryLabel: CATEGORY_NAME[category] ?? post.categories[0]?.name ?? category,
     author: post.author_username?.trim() || post.author_id.slice(0, 8),
-    display: 'post',
     date: postDate(post),
     attrs: {
-      'data-kind': 'post',
       'data-category': category,
       'data-text': `${post.title} ${summary}`.toLowerCase(),
     },
@@ -746,7 +744,7 @@ export function toolSummary(tool: ApiTool): string {
 export const TOOL_CATEGORY_NAME: Record<string, string> = {
   providers: 'Providers',
   'coding-agents': 'Coding Agents',
-  ade: 'AI Dev Environment',
+  ade: 'Dev Environments',
   'personal-agents': 'Personal AI Agents',
 };
 
@@ -771,10 +769,8 @@ export function toolToRow(tool: ApiTool, categoryLabel?: string): ApiRow {
     categoryLabel,
     categoryHref: `/tools/?group=${encodeURIComponent(TOOL_GROUP_VALUE[tool.category] ?? tool.category)}`,
     author: tool.status,
-    display: 'tool',
     date: toolDate(tool),
     attrs: {
-      'data-kind': 'tool',
       'data-tool-id': tool.id,
       'data-category': tool.category,
       'data-text': tool.name.toLowerCase(),

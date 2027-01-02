@@ -1,7 +1,9 @@
 ---
 import Base from "../../layouts/Base.astro";
 import EntryRows from "../../components/EntryRows.astro";
-import { fetchCategories, fetchPosts, postToRow } from "../../lib/api";
+import { CATEGORY_NAME } from "../../data/site";
+import { fetchCategories, fetchPosts } from "../../lib/api";
+import { postListRows } from "../../lib/posts";
 import type { ApiCategory, ApiPost } from "../../lib/api";
 
 export async function getStaticPaths() {
@@ -11,7 +13,7 @@ export async function getStaticPaths() {
   } catch {
     cats = [];
   }
-  return cats.map((c) => ({ params: { slug: c.slug }, props: { name: c.name } }));
+  return cats.map((c) => ({ params: { slug: c.slug }, props: { name: CATEGORY_NAME[c.slug] ?? c.name } }));
 }
 const { slug } = Astro.params;
 const { name } = Astro.props;
@@ -25,12 +27,7 @@ try {
   apiPosts = [];
 }
 
-// The API already filtered by `slug`; sorting uses created_at, the field
-// postToRow renders the date from.
-const rows = apiPosts
-  .map((post) => ({ ts: Date.parse(post.created_at) || 0, row: postToRow(post) }))
-  .sort((a, b) => b.ts - a.ts)
-  .map((item) => item.row);
+const rows = postListRows(apiPosts);
 ---
 
 <Base title={name}>
@@ -46,7 +43,7 @@ const rows = apiPosts
 
   <script>
     import { fetchPosts } from '../../lib/api';
-    import { postRowsHtml } from '../../lib/posts';
+    import { postListRows, postRowsHtml } from '../../lib/posts';
 
     // The list is baked at build time; refresh it once so posts created since
     // the last deploy appear without a rebuild. Failure keeps the snapshot.
@@ -59,10 +56,11 @@ const rows = apiPosts
       } catch {
         return;
       }
-      const tbody = document.querySelector<HTMLTableSectionElement>('#post-rows .rows tbody');
-      if (!tbody) return;
-      posts.sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
-      tbody.innerHTML = postRowsHtml(posts);
+      const table = document.querySelector<HTMLTableElement>('#post-rows .rows');
+      const tbody = table?.tBodies[0];
+      if (!table || !tbody) return;
+      tbody.innerHTML = postRowsHtml(postListRows(posts));
+      table.hidden = posts.length === 0;
       const empty = document.getElementById('posts-empty');
       if (empty) empty.hidden = posts.length > 0;
     }

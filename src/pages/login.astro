@@ -4,38 +4,38 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
 ---
 <Base title="Log in">
   <div class="auth">
-    <p class="eyebrow">welcome back</p>
+    <p class="eyebrow">Welcome back</p>
     <h1>Log in</h1>
-    <p>The token stays in this browser and is what <a href="/submit">submit</a> posts with.</p>
+    <p>Log in to <a href="/submit">post a skill</a> and to thumb up tools.</p>
     <div class="box">
       <SwegrowthSignIn />
       <form class="form" id="login-form">
         <div class="row">
-          <label for="identifier">username or email</label>
+          <label for="identifier">Username or email</label>
           <input type="text" id="identifier" name="identifier" autocomplete="username" required />
         </div>
         <div class="row">
-          <label for="password">password</label>
+          <label for="password">Password</label>
           <input type="password" id="password" name="password" autocomplete="current-password" required />
         </div>
         <div class="actions">
-          <button type="submit">log in</button>
+          <button type="submit">Log in</button>
         </div>
         <p class="small" id="status" hidden></p>
       </form>
       <form class="form" id="magic-form" hidden>
         <div class="row">
-          <label for="magic-email">email</label>
+          <label for="magic-email">Email</label>
           <input type="email" id="magic-email" name="email" autocomplete="email" required />
         </div>
         <div class="actions">
-          <button type="submit">email me a login link</button>
+          <button type="submit">Email me a login link</button>
         </div>
         <p class="small" id="magic-status" hidden></p>
       </form>
       <p class="alt">
-        <button type="button" class="category-toggle" id="swap-magic">email me a login link instead</button>
-        <button type="button" class="category-toggle" id="swap-password" hidden>log in with a password instead</button>
+        <button type="button" class="category-toggle" id="swap-magic">Email me a login link instead</button>
+        <button type="button" class="category-toggle" id="swap-password" hidden>Log in with a password instead</button>
       </p>
     </div>
     <p class="alt">Don't have an account? <a href="/register" id="signup-link">sign up</a></p>
@@ -66,12 +66,12 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
 
     function renderState() {
       const pair = storedPair();
-      state.textContent = pair?.access_token ? 'token stored in this browser. ' : 'not logged in.';
+      state.textContent = pair?.access_token ? 'Token stored in this browser. ' : 'Not logged in.';
       if (!pair?.access_token) return;
       const out = document.createElement('button');
       out.type = 'button';
       out.className = 'linkbutton';
-      out.textContent = 'log out';
+      out.textContent = 'Log out';
       out.addEventListener('click', () => {
         logoutSession();
         goInternal('/');
@@ -80,14 +80,14 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
       state.append(' · ');
       const view = document.createElement('a');
       view.href = '/profile';
-      view.textContent = 'view profile';
+      view.textContent = 'View profile';
       state.append(view);
     }
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       status.className = 'small';
-      status.textContent = 'logging in…';
+      status.textContent = 'Logging in…';
       status.hidden = false;
       const button = form.querySelector('button') as HTMLButtonElement;
       button.disabled = true;
@@ -111,7 +111,7 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
           status.append(' ');
           const link = document.createElement('a');
           link.href = '/register';
-          link.textContent = 'no account? sign up';
+          link.textContent = 'No account? Sign up';
           status.append(link);
         }
       }
@@ -144,7 +144,7 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
       const button = magicForm.querySelector('button') as HTMLButtonElement;
       button.disabled = true;
       magicStatus.className = 'small';
-      magicStatus.textContent = 'sending…';
+      magicStatus.textContent = 'Sending…';
       magicStatus.hidden = false;
       try {
         // The API answers the same generic message for registered and
@@ -156,11 +156,11 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
       } catch (error) {
         magicStatus.className = 'small err';
         if (error instanceof ApiError && error.status === 429) {
-          magicStatus.textContent = 'too many requests - try again later.';
+          magicStatus.textContent = 'Too many requests - try again later.';
         } else if (error instanceof ApiError && error.status === 400) {
-          magicStatus.textContent = 'enter a valid email address.';
+          magicStatus.textContent = 'Enter a valid email address.';
         } else {
-          magicStatus.textContent = 'could not reach the API from this page.';
+          magicStatus.textContent = 'Could not reach the API from this page.';
         }
       } finally {
         button.disabled = false;
@@ -171,12 +171,12 @@ import SwegrowthSignIn from '../components/SwegrowthSignIn.astro';
     // ?expired=1 cannot inject markup here.
     if (params.get('changed') === '1') {
       const changed = byId<HTMLParagraphElement>('changed');
-      changed.textContent = 'password changed - log in with your new password.';
+      changed.textContent = 'Password changed - log in with your new password.';
       changed.hidden = false;
     }
     if (params.get('expired') === '1') {
       const expired = byId<HTMLParagraphElement>('expired');
-      expired.textContent = 'your session expired - log in again to continue.';
+      expired.textContent = 'Your session expired - log in again to continue.';
       expired.hidden = false;
     }
 

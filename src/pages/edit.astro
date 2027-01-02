@@ -3,45 +3,45 @@ import Base from '../layouts/Base.astro';
 ---
 <Base title="Edit post">
   <header class="page-head">
-    <p class="eyebrow">your skill</p>
+    <p class="eyebrow">Your skill</p>
     <h1>Edit post</h1>
     <p class="lede">Update your post.</p>
   </header>
 
-  <p class="muted" id="checking">loading post…</p>
+  <p class="muted" id="checking">Loading post…</p>
 
   <p id="guest" hidden>
-    You are not logged in. <a href="/login" id="guest-login">log in</a> or <a href="/register">register</a>.
+    You are not logged in. <a href="/login" id="guest-login">Log in</a> or <a href="/register">register</a>.
   </p>
 
   <p class="muted" id="missing" hidden>
-    no post selected - <a href="/">browse the list</a>.
+    No post selected - <a href="/">browse the list</a>.
   </p>
 
   <p class="muted" id="denied" hidden>
-    only the author can edit this post - <a href="/" id="denied-back">back to the post</a>.
+    Only the author can edit this post - <a href="/" id="denied-back">back to the post</a>.
   </p>
 
   <form class="form" id="edit-form" hidden>
     <div class="row">
-      <label for="title">title</label>
+      <label for="title">Title</label>
       <input type="text" id="title" name="title" maxlength="200" required />
-      <p class="small">the slug stays the same.</p>
+      <p class="small">The slug stays the same.</p>
     </div>
     <div class="row">
-      <label for="category">category</label>
+      <label for="category">Category</label>
       <input type="text" id="category" name="category" list="category-list" maxlength="100" required />
       <datalist id="category-list"></datalist>
-      <p class="small" id="category-hint">any slug - top-level like <code>coding</code> or a derivative like <code>claude-code</code>.</p>
+      <p class="small" id="category-hint">Any slug - top-level like <code>coding</code> or a derivative like <code>claude-code</code>.</p>
     </div>
     <div class="row">
-      <label for="value">body</label>
+      <label for="value">Body</label>
       <textarea id="value" name="value" rows="12" maxlength="65536" required></textarea>
-      <p class="small">the full post body in markdown - up to 64 KiB.</p>
+      <p class="small">The full post body in markdown - up to 64 KiB.</p>
     </div>
     <div class="actions">
-      <button type="submit" id="save">save</button>
-      · <a href="/" id="cancel">cancel</a>
+      <button type="submit" id="save">Save</button>
+      · <a href="/" id="cancel">Cancel</a>
     </div>
     <p class="small" id="status" aria-live="polite" hidden></p>
   </form>
@@ -96,7 +96,7 @@ import Base from '../layouts/Base.astro';
         list.replaceChildren(...categories.map((c) => new Option(c.slug, c.slug)));
         hint.textContent = `${categories.length} slugs loaded - parents and derivatives accepted.`;
       } catch {
-        hint.textContent = 'could not load category slugs from the API - type one that exists.';
+        hint.textContent = 'Could not load category slugs from the API - type one that exists.';
       }
     }
 
@@ -137,7 +137,7 @@ import Base from '../layouts/Base.astro';
       } catch {
         // The session may be fine; the API just did not answer. Keep it and
         // say so instead of logging out or redirecting.
-        checking.textContent = 'could not reach the API - reload to try again.';
+        checking.textContent = 'Could not reach the API - reload to try again.';
         checking.className = 'small err';
         return;
       }
@@ -163,7 +163,7 @@ import Base from '../layouts/Base.astro';
           back.textContent = 'back to the list';
           checking.append(back, '.');
         } else {
-          checking.textContent = 'could not reach the API - reload to try again.';
+          checking.textContent = 'Could not reach the API - reload to try again.';
           checking.className = 'small err';
         }
         return;
@@ -187,7 +187,7 @@ import Base from '../layouts/Base.astro';
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         save.disabled = true;
-        setStatus('saving…', 'small');
+        setStatus('Saving…', 'small');
         try {
           // Re-gate here: the pair captured at page load may have expired
           // while the user typed. A throw means unreachable, handled below.
@@ -208,11 +208,11 @@ import Base from '../layouts/Base.astro';
             return;
           }
           if (error instanceof ApiError && error.status === 403) {
-            setStatus('only the author can edit this post.', 'small err');
+            setStatus('Only the author can edit this post.', 'small err');
             return;
           }
           if (error instanceof ApiError && error.status === 404) {
-            setStatus('this post no longer exists - ', 'small err');
+            setStatus('This post no longer exists - ', 'small err');
             const back = document.createElement('a');
             back.href = '/';
             back.textContent = 'back to the list';

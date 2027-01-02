@@ -19,14 +19,14 @@ export const CANONICAL_ORIGIN = (
 
 /** Category slugs double as the `/s/<slug>` route segment. The name is what renders. */
 export const CATEGORIES = [
-  { slug: 'coding', name: 'coding & dev tools' },
-  { slug: 'writing', name: 'writing & editing' },
-  { slug: 'research', name: 'research & analysis' },
-  { slug: 'prompts', name: 'system prompts' },
-  { slug: 'agents', name: 'agent configs' },
-  { slug: 'mcp', name: 'mcp & tools' },
-  { slug: 'models', name: 'model presets' },
-  { slug: 'ops', name: 'team & ops' },
+  { slug: 'coding', name: 'Coding & dev tools' },
+  { slug: 'writing', name: 'Writing & editing' },
+  { slug: 'research', name: 'Research & analysis' },
+  { slug: 'prompts', name: 'System prompts' },
+  { slug: 'agents', name: 'Agent configs' },
+  { slug: 'mcp', name: 'MCP & tools' },
+  { slug: 'models', name: 'Model presets' },
+  { slug: 'ops', name: 'Team & ops' },
 ] as const;
 
 export type CategorySlug = (typeof CATEGORIES)[number]['slug'];

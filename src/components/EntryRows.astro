@@ -1,54 +1,21 @@
 ---
-import { CATEGORY_NAME } from "../data/site";
-
-interface Row {
-  /** Link target for the title. Empty/absent renders the title unlinked. */
-  url?: string;
-  title: string;
-  summary: string;
-  category: string;
-  /** Display text for the category cell; defaults to CATEGORY_NAME/category. */
-  categoryLabel?: string;
-  /** Where the category cell links; defaults to `/s/<category>`. */
-  categoryHref?: string;
-  /** What renders in the "who" column: the author. */
-  author: string;
-  /** What renders in the price cell: "free" or "$X". */
-  display: string;
-  /** Pre-sorted "Mon DD" text, computed once per page, not per row. */
-  date: string;
-  /** Extra attributes on the `<tr>`. The search page uses this to hang
-   *  data-kind / data-category / data-text on each row for client-side filtering. */
-  attrs?: Record<string, string>;
-}
+import { postRowsHtml } from "../lib/posts";
+import type { ApiRow } from "../lib/api";
 
 interface Props {
-  rows: Row[];
-  limit?: number;
+  rows: ApiRow[];
 }
 
-const { rows, limit } = Astro.props;
+const { rows } = Astro.props;
 ---
-<table class="rows">
-  <tbody>
-    {
-      rows.map((row, index) => (
-        <tr {...row.attrs} hidden={limit !== undefined && index >= limit}>
-          <td class="d">{row.date}</td>
-          <td class="entry-main">
-            {row.url ? <a class="entry-title" href={row.url}>{row.title}</a> : <span class="entry-title">{row.title}</span>}
-            <span class="entry-kind">{row.attrs?.['data-kind'] ?? row.display}</span>
-            {row.summary && row.summary !== row.title ? <span class="entry-summary">{row.summary}</span> : null}
-          </td>
-          <td class="c category-cell">
-            <a href={row.categoryHref ?? `/s/${row.category}`}>{row.categoryLabel ?? CATEGORY_NAME[row.category] ?? row.category}</a>
-          </td>
-          <td class="c author-cell">{row.author}</td>
-          <td class="p">
-            <span class="price">{row.display}</span>
-          </td>
-        </tr>
-      ))
-    }
-  </tbody>
+<table class="rows" hidden={rows.length === 0}>
+  <thead>
+    <tr>
+      <th scope="col">Title</th>
+      <th scope="col" class="col-category">Category</th>
+      <th scope="col" class="col-author">Author</th>
+      <th scope="col" class="col-date">Posted</th>
+    </tr>
+  </thead>
+  <tbody set:html={postRowsHtml(rows)}></tbody>
 </table>
