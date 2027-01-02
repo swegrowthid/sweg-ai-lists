@@ -18,8 +18,8 @@ GET /posts (Go API; author_username via JOIN users at read time)
 
 - Post rows come from the API only. The old local `src/content/entries` mock catalog is deleted; do not reintroduce content collections.
 - `author_username` is optional in `PostSchema` (older servers omit it); `postToRow` falls back to `author_id.slice(0, 8)`.
-- The only client-side JS: search filters on `/search` + `/skill`, the `/entry/?s=` detail mount (`src/lib/postDetail.ts`, also mounted by `404.astro`), the API refresh on home, `/skill`, and `/s/` category pages, the `/news` controller (vanilla TS: debounced search, lens chips, source select, pager, URL state, degraded fallback), the React island on `/tools` (one request per page; URL carries `q`/`group`/`indonesian`/`sort`/`order`/`page`), the `/submit` + `/edit/?s=` post forms, and the account pages (`/login`, `/register`, `/profile`, `/change-password`). Everything else is server-rendered.
-- `/search` is prerendered: it ships all API post rows with `data-*` filter keys and filters in the browser. Do not add SSR for this.
+- The only client-side JS: the target switch in the search form (home + `/search`), the filters on `/skill`, the `/entry/?s=` detail mount (`src/lib/postDetail.ts`, also mounted by `404.astro`), the API refresh on home, `/skill`, and `/s/` category pages, the `/news` controller (vanilla TS: debounced search, lens chips, source select, pager, URL state, degraded fallback), the React island on `/tools` (one request per page; URL carries `q`/`group`/`indonesian`/`sort`/`order`/`page`), the `/submit` + `/edit/?s=` post forms, and the account pages (`/login`, `/register`, `/profile`, `/change-password`). Everything else is server-rendered.
+- `/skill` is prerendered: it ships all API post rows with `data-*` filter keys and filters in the browser. Do not add SSR for this. `/search` is only the search form; it sends the query to `/skill`, `/tools`, or `/news`.
 
 ## Key Directories
 
@@ -27,7 +27,8 @@ GET /posts (Go API; author_username via JOIN users at read time)
 src/pages/index.astro     home: sidebar + newest table
 src/pages/s/[slug].astro  category listing (paths generated from CATEGORIES)
 src/pages/entry/[slug].astro  detail shell (.posting layout, body client-rendered by postDetail.ts)
-src/pages/search.astro    client-filtered search over prerendered rows
+src/pages/search.astro    search form only (SearchHero)
+src/pages/skill.astro     skills list: category chips + live search over prerendered rows
 src/pages/news.astro      AI News Digest - prerenders page 1; vanilla controller pages/filters server-side (URL carries q/group/source/page); date-grouped rows, external links, no detail page
 src/pages/tools.astro     AI tools catalog - prerenders page 1 (rows + count + pager); ToolsList island pages server-side from the DB-backed /tools API
 src/components/           EntryRows (list table), ToolsList.tsx (React island: server-paged tools table, chip filters, debounced search)
@@ -49,9 +50,11 @@ bunx astro check   # type check, must be 0 errors
 ## Code Conventions & Common Patterns
 
 - Category slugs come from `CATEGORIES` in `src/data/site.ts` only. Display a name with `CATEGORY_NAME[slug] ?? slug`.
-- Sort and filter in the page, never in `EntryRows.astro`. The component takes a ready `rows` array: `{ url, title, summary, category, author, display, date, attrs? }`.
-- `display` cell: posts `"post"` (set in `postToRow`). Dates: `toLocaleDateString("en-US", { month: "short", day: "numeric" })`; `newsDate` adds the year for prior-year items.
-- CSS vocabulary is shared, from the skillbay port: `.rows`, `.box`, `.attrs`, `.st`, `.kind`, `.price`, `.muted`, `.small`, `.posting`, `.form`, `.pager`. `.linkbutton` (a button that renders as a link) is a local addition. Reuse these; do not invent parallel classes.
+- Sort and filter in the page, never in `EntryRows.astro`. The component takes a ready `rows` array of `ApiRow`: `{ url, title, summary, category, author, date, attrs }`. Posts go through `postListRows` in `src/lib/posts.ts`.
+- Every list uses one cell order: main, category, author, date, votes (tools only). Use the `.col-*` classes on the `<th>` cells.
+- A filter chip count must equal the rows a click on that chip shows, with the other active filters kept. The API has no facet endpoint, so `/tools` and `/news` read `meta.total` from `per_page=1` requests.
+- Dates: `toLocaleDateString("en-US", { month: "short", day: "numeric" })`; `newsDate` adds the year for prior-year items.
+- CSS vocabulary is shared, from the skillbay port: `.rows`, `.filter-panel`, `.facet`, `.chip`, `.list-meta`, `.filter-pill`, `.box`, `.attrs`, `.muted`, `.small`, `.posting`, `.form`, `.pager`. `.linkbutton` (a button that renders as a link) is a local addition. Reuse these; do not invent parallel classes.
 - React is the only client framework, via `@astrojs/react`, and only for the `/tools` island (`src/components/ToolsList.tsx`). No Tailwind, no UI libraries. Other interaction uses vanilla inline `<script>`.
 - Relative imports: two levels from `src/pages/x.astro` (`../layouts/`), three levels from `src/pages/x/y.astro` (`../../layouts/`). This was the one build breaker; check it first.
 - Add a post: logged-in users submit at `/submit` (POST /posts, Bearer). The owner edits at `/edit/?s=` (PUT /posts/{slug}) or deletes on the detail view (DELETE /posts/{slug}); the API answers 403 for non-owners. There is no file-based content.
@@ -73,4 +76,4 @@ bunx astro check   # type check, must be 0 errors
 
 - No unit test framework. The gate is: `bunx astro check` (0 errors) + `bun run build` (all pages generate) + a browser smoke test of home, one category, one detail, one search query.
 - Malformed API rows are dropped by zod at the edge (`toRows`). Fix `PostSchema` only when the wire contract changed (`api/openapi.yaml` in the backend repo is the source of truth).
-- Verify search filtering with query params (`/search/?q=dotfiles&kind=post`) in a real browser; the filter logic is client-side.
+- Verify search filtering with query params (`/skill/?q=mcp&category=coding`) in a real browser; the filter logic is client-side.
