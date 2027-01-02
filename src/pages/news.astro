@@ -3,26 +3,27 @@ import Base from '../layouts/Base.astro';
 import { fetchNewsPage, fetchNewsSources } from '../lib/api';
 import type { ApiNewsPage, ApiNewsSource } from '../lib/api';
 import {
+  DEFAULT_NEWS_PARAMS,
+  DEFAULT_NEWS_SOURCE,
   NEWS_GROUPS,
   NEWS_HEAD_HTML,
-  NEWS_PAGE_SIZE,
+  newsApiQuery,
   newsGroupCounts,
   newsPagerHtml,
   newsResultRange,
   newsRowsHtml,
 } from '../lib/news';
-import type { NewsParams } from '../lib/news';
 
-/** The canonical unfiltered state. The build always renders it: a static page
- *  cannot see the visitor's query, so page 1 is the snapshot every filtered
- *  view falls back to. */
-const canonical: NewsParams = { q: '', group: '', source: '', page: 1 };
+/** The build renders the canonical default state (the default source): a
+ *  static page cannot see the visitor's query, so that page 1 is both the
+ *  opening view and the snapshot every filtered view falls back to. */
+const canonical = DEFAULT_NEWS_PARAMS;
 
 let page: ApiNewsPage | null = null;
 let sources: ApiNewsSource[] = [];
 let buildFailed = false;
 try {
-  page = await fetchNewsPage({ page: 1, perPage: NEWS_PAGE_SIZE });
+  page = await fetchNewsPage(newsApiQuery(DEFAULT_NEWS_PARAMS));
 } catch {
   // The API is unreachable at build time. Render the shell with a visible
   // notice; the page script retries at runtime.
@@ -65,7 +66,7 @@ const showEmpty = !!page && page.data.length === 0;
           <option value="">All sources</option>
           {
             sources.map((source) => (
-              <option value={source.name} data-group={source.group} data-count={source.count}>
+              <option value={source.name} data-group={source.group} data-count={source.count} selected={source.name === DEFAULT_NEWS_SOURCE}>
                 {source.name} ({source.count})
               </option>
             ))
@@ -124,6 +125,8 @@ const showEmpty = !!page && page.data.length === 0;
     import type { ApiNewsPage, ApiNewsSource } from '../lib/api';
     import { revealPressedChip } from '../lib/chips';
     import {
+      DEFAULT_NEWS_PARAMS,
+      DEFAULT_NEWS_SOURCE,
       activeNewsFilters,
       isNewsHref,
       newsApiQuery,
@@ -419,12 +422,16 @@ const showEmpty = !!page && page.data.length === 0;
     }
 
     function removeFilter(key: NewsFilterKey) {
-      go({ ...current(), [key]: '', page: 1 }, 'push');
+      const base = current();
+      // Removing a source returns to the default source on the bare view;
+      // inside a lens or search the all-sources state is the honest reset.
+      const source = !base.group && !base.q.trim() ? DEFAULT_NEWS_SOURCE : '';
+      go(key === 'source' ? { ...base, source, page: 1 } : { ...base, [key]: '', page: 1 }, 'push');
       focusCount();
     }
 
     function clearFilters() {
-      go({ q: '', group: '', source: '', page: 1 }, 'push');
+      go({ ...DEFAULT_NEWS_PARAMS }, 'push');
       focusCount();
     }
 
