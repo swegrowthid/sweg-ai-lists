@@ -104,6 +104,17 @@ const NewsSourceSchema = z.object({
   count: z.number(),
 });
 
+const NewsVideoSchema = z.object({
+  id: z.string(),
+  /** 11-character YouTube video id; link and thumbnail are derived from it. */
+  youtube_id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  title: z.string(),
+  /** Display name of the channel from the backend registry. */
+  channel: z.string(),
+  /** UTC instant the video was published on YouTube. */
+  published_at: z.string(),
+});
+
 const ToolSchema = z.object({
   /** Source-table id, PREFIX-NNN: P = providers, CA = coding-agents, ADE = ade,
    *  PA = personal-agents. */
@@ -203,6 +214,7 @@ export type ApiPostItem = z.infer<typeof PostItemSchema>;
 export type ApiPost = z.infer<typeof PostSchema>;
 export type ApiNews = z.infer<typeof NewsSchema>;
 export type ApiNewsSource = z.infer<typeof NewsSourceSchema>;
+export type ApiNewsVideo = z.infer<typeof NewsVideoSchema>;
 export type ApiTool = z.infer<typeof ToolSchema>;
 export type ApiToolCategory = z.infer<typeof ToolCategorySchema>;
 export type ApiPageMeta = z.infer<typeof PageMetaSchema>;
@@ -407,6 +419,13 @@ export async function fetchNewsPage(
  *  in registry order. Drives the source select and the lens chip counts. */
 export async function fetchNewsSources(fetchImpl?: FetchLike): Promise<ApiNewsSource[]> {
   return toRows(NewsSourceSchema, await apiFetch<unknown>('/news/sources', { fetchImpl }), '/news/sources');
+}
+
+/** Podcast videos published in the last seven days, newest first. The
+ *  backend already restricts the window; the client filters again when it
+ *  renders so a stale snapshot never shows an older upload. */
+export async function fetchNewsVideos(fetchImpl?: FetchLike, signal?: AbortSignal): Promise<ApiNewsVideo[]> {
+  return toRows(NewsVideoSchema, await apiFetch<unknown>('/news/videos', { fetchImpl, signal }), '/news/videos');
 }
 
 export interface ToolQuery {
@@ -707,7 +726,7 @@ export function postToRow(post: ApiPost): ApiRow {
 /** `published_at` is a UTC calendar date at worst: pin UTC so the rendered
  *  "Sep 27" cannot shift a day between server build and browser timezone.
  *  Prior-year items carry the year so old links stay unambiguous. */
-export function newsDate(entry: ApiNews, now: Date = new Date()): string {
+export function newsDate(entry: Pick<ApiNews, 'published_at'>, now: Date = new Date()): string {
   const published = new Date(entry.published_at);
   if (Number.isNaN(+published)) return '';
   const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' };
